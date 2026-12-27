@@ -163,3 +163,10 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .opciones { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .boton { transition: background-color .12s; } }
+
+/* El logo es una silueta: toma el color del texto y sirve igual en claro y oscuro. */
+.logo, .cabeza { display: block; background: currentColor; -webkit-mask: var(--dibujo) center / contain no-repeat; mask: var(--dibujo) center / contain no-repeat; }
+.logo { --dibujo: url(/logo.png); width: min(100%, 210px); aspect-ratio: 1086 / 845; margin: 0 auto 8px; }
+.cabeza { --dibujo: url(/cabeza.png); width: 38px; height: 30px; flex: none; }
+.marca { display: flex; align-items: center; gap: 8px; }
+.entrar h1, .entrar > p:first-of-type { text-align: center; }

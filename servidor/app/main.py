@@ -112,7 +112,7 @@ def crear_app(cfg: Config | None = None):
         def inicio():
             return FileResponse(panel / "index.html")
 
-        for nombre in ("icono.svg", "icono-192.png", "icono-512.png", "icono-lleno.png", "insignia.png"):
+        for nombre in ("logo.png", "cabeza.png", "favicon.png", "icono-192.png", "icono-512.png", "icono-lleno.png", "insignia.png"):
             app.add_api_route(f"/{nombre}", _archivo(panel / nombre), methods=["GET"])
 
         @app.get("/sw.js")

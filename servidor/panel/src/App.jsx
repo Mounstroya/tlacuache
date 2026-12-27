@@ -32,6 +32,7 @@ function Entrar({ onEntrar }) {
         e.preventDefault()
         correr(async () => { ponerCsrf((await api('POST', '/entrar', { clave })).csrf); onEntrar() })
       }}>
+        <span className="logo" aria-hidden="true" />
         <h1>Tlacuache</h1>
         <p className="tenue">Trabajan con el uso que te sobra. Tú decides qué hacen.</p>
         <label>Contraseña
@@ -79,7 +80,7 @@ function Panel({ onSalir }) {
   return (
     <div className="marco">
       <header>
-        <a className="marca" href="#/">Tlacuache</a>
+        <a className="marca" href="#/"><span className="cabeza" aria-hidden="true" />Tlacuache</a>
         <nav aria-label="Secciones">
           {enlaces.map(([id, nombre, destino]) => (
             <a key={id} href={`#/${destino}`} aria-current={pestana === id || (id === 'historial' && pestana === 'corrida') ? 'page' : undefined}>
