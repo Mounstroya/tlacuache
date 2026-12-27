@@ -8,6 +8,8 @@ export const fecha = (s) => s ? new Intl.DateTimeFormat('es-MX', {
   timeZone: zona, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).format(s * 1000) : '—'
 
+export const dia = (s) => new Intl.DateTimeFormat('es-MX', { timeZone: zona, day: 'numeric', month: 'short' }).format(s * 1000)
+
 export function duracion(s) {
   s = Math.max(0, Math.round(s))
   if (s < 60) return `${s} s`

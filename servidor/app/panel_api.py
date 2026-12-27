@@ -2,11 +2,12 @@
 una protección o quitar el STOP. Aprobar y reanudar usan la sesión abierta."""
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import acciones, avisos, cambios, hallazgos, negocio as n, seguridad as seg
+from . import acciones, avisos, cambios, hallazgos, negocio as n, reporte, seguridad as seg
 
 COOKIE = "sesion_agentes"
 
@@ -154,6 +155,13 @@ def resumen(request: Request):
     s = request.app.state
     with s.base.leer() as con:
         return n.resumen(con, s.cfg)
+
+
+@rutas.get("/reporte")
+def ver_reporte(request: Request):
+    s = request.app.state
+    with s.base.leer() as con:
+        return {"zona_horaria": s.cfg.zona_horaria, **reporte.reporte(con, ZoneInfo(s.cfg.zona_horaria), n.ahora())}
 
 
 @rutas.get("/catalogo")

@@ -152,6 +152,12 @@ thead th { color: var(--tenue); font-size: .8125rem; }
 td, th { padding: .3rem .4rem .3rem 0; }
 td:last-child { font-variant-numeric: tabular-nums; }
 td input { width: 84px; margin: 0; }
+.semana h2 { margin-top: 1.5rem; }
+.semana table { max-width: 640px; margin-top: .8rem; }
+.semana tbody tr { border-top: 1px solid var(--linea); }
+.semana td, .semana thead th { text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+.semana td:nth-child(2) { font-weight: 600; }
+.semana td:last-child { color: var(--tenue); }
 dialog { border: 0; border-radius: 12px; background: var(--papel); color: var(--tinta); width: min(92vw, 420px); padding: 1.25rem; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 

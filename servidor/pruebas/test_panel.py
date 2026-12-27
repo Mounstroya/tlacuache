@@ -9,7 +9,7 @@ from .conftest import ADM, CLAVE, HASH, VIG
 
 def test_sin_sesion_no_hay_nada(abrir):
     m = abrir()
-    for ruta in ("resumen", "catalogo", "corridas", "corridas/1"):
+    for ruta in ("resumen", "reporte", "catalogo", "corridas", "corridas/1"):
         assert m.c.get(f"/api/panel/{ruta}").status_code == 401
     for ruta in ("stop", "corridas", "stop/quitar", "configuracion"):
         assert m.c.post(f"/api/panel/{ruta}", json={}).status_code == 401
@@ -132,6 +132,20 @@ def test_calificaciones_ordenan_sugerencias(m):
     assert p["id"] == "codigo" and p["explicacion"] == "Promedio 5.0 de 5 en 2 respuestas."
     m.panel("POST", f"/corridas/{cid}/calificar", sirvio="no")
     assert m.panel("GET", "/catalogo")["perfiles"][-1]["id"] == "codigo"
+
+
+def test_reporte_semanal(m):
+    r = m.panel("GET", "/reporte")
+    assert r["zona_horaria"] == "America/Mexico_City" and r["actual"]["vacio"] and r["anterior"]["vacio"]
+    cid, t = m.tarea_en_marcha()
+    assert m.panel("GET", "/reporte")["actual"]["a_medias"]["tareas"] == 1
+    m.vig(f"/tareas/{t['id']}/evento", tipo="fin", tokens=500, minutos=3)
+    a = m.panel("GET", "/reporte")["actual"]
+    assert (a["tareas"]["terminadas"], a["tareas"]["tokens"], a["mejores"]) == (1, 500, [])
+    m.terminar(cid)
+    m.panel("POST", f"/corridas/{cid}/calificar", sirvio="si")
+    a = m.panel("GET", "/reporte")["actual"]
+    assert t["id"] in [x["tarea_id"] for x in a["mejores"]] and a["tareas"]["calificacion"] == 5
 
 
 def test_pedido_se_responde_una_vez(m):

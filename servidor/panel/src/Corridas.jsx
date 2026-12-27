@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from './api.js'
 import { ir } from './App.jsx'
 import { Tarjeta } from './Bandeja.jsx'
+import Semana from './Semana.jsx'
 import { Aviso, Confirmar, Error_, Estado, Sirvio, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
 
 const SIRVIO = { si: 'te sirvió', mas_o_menos: 'te sirvió más o menos', no: 'no te sirvió' }
@@ -221,6 +222,7 @@ export function Historial() {
   useEffect(() => { traer([]) }, [])
   return (
     <>
+      <Semana />
       <h1>Historial</h1>
       {error && <Aviso tipo="error" titulo="No se pudo cargar" accion={<button onClick={() => traer(lista || [])}>Reintentar</button>}>{error}</Aviso>}
       {lista?.length === 0 && <Vacio titulo="Aún no hay corridas" accion={<a className="boton principal" href="#/nueva">Crear la primera</a>}>Aquí quedarán los resultados, su costo aproximado y tus calificaciones.</Vacio>}
