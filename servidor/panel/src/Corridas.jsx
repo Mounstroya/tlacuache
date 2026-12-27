@@ -139,6 +139,9 @@ export function Detalle({ id, recargar, parado, r }) {
               <li key={n.id} className="nota"><b>{n.agente}</b> <span className="tenue">{fecha(n.creada)}</span><p className="texto">{n.texto}</p></li>))}</ul>
               : <p className="tenue">{k.comunicacion ? 'Todavía no hay notas.' : 'En esta corrida no se comunican.'}</p>}
           </section>
+          {c.tareas.some((t) => t.memoria) && <details><summary>Lo que ya sabía</summary>
+            <p className="tenue">Resumen de corridas anteriores que recibió cada tarea.</p>
+            {c.tareas.filter((t) => t.memoria).map((t) => <div key={t.id}><p><b>{t.titulo}</b></p><pre>{t.memoria}</pre></div>)}</details>}
           <details><summary>Bitácora</summary><ul className="bitacora">{c.eventos.map((e) => (
             <li key={e.id}><span className="tenue">{fecha(e.creado)}</span> {e.actor}: {e.tipo.replaceAll('_', ' ')}{e.texto && ` · ${e.texto}`}</li>))}</ul></details>
         </div>

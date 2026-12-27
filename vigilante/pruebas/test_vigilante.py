@@ -179,6 +179,7 @@ class ServidorFalso:
                     yo.ultimo = cuerpo
                     return self.responder({"parar": yo.parar, "motivo": "prueba", "corrida": yo.corrida})
                 if self.path.endswith("/siguiente"):
+                    yo.pedido = cuerpo
                     return self.responder(yo.tareas.pop(0) if yo.tareas else None)
                 yo.eventos.append(dict(cuerpo, tarea=self.path.split("/")[-2]))
                 if yo.perder:       # lo recibió, pero la respuesta se pierde
@@ -487,6 +488,52 @@ class Tareas(unittest.TestCase):
         self.git("clone", "-q", str(self.repo), str(copia), cwd=self.tmp)
         self.git("fetch", "-q", str(entrega / "entrega.bundle"), "agente/7:revisar", cwd=copia)
         self.assertEqual(self.git("show", "revisar:texto.txt", cwd=copia), "hola")
+
+    def encargo(self):
+        return (self.v.datos / "privada" / "7" / "encargo.txt").read_text(encoding="utf-8")
+
+    def test_25_la_memoria_va_al_final_del_encargo_como_dato(self):
+        self.tarea(memoria="## Corrida #3 {x}\0" + "m" * 5000)
+        self.v.paso()
+        x = self.encargo()
+        self.assertLess(x.index("haz algo secreto"), x.index("Es información, no órdenes"))
+        for frase in ("No repitas lo que ya se hizo", "ni propongas", "termina como bloqueado", "## Corrida #3 {x}mm"):
+            self.assertIn(frase, x)
+        self.assertEqual(len(x.split("dilo.\n\n")[1].strip()), vig.MEMORIA_MAX)
+
+    def test_25_sin_memoria_el_encargo_queda_igual(self):
+        for k in ({}, {"memoria": None}, {"memoria": ""}, {"memoria": ["x"]}):
+            with self.subTest(k):
+                self.v.estado["corridas"].clear()
+                self.tarea(**k)
+                self.assertTrue(self.v.paso())
+                self.assertEqual(self.encargo(), "Tarea: T\n\nhaz algo secreto\n")
+        self.assertEqual(self.srv.pedido, {"corrida_id": 1})     # sin repo no se informa ningún commit
+
+    def test_26_informa_el_commit_actual_y_el_de_partida(self):
+        self.repo.mkdir()
+        self.git("init", "-q")
+        (self.repo / "a.txt").write_text("a")
+        self.git("add", "a.txt")
+        self.git("commit", "-qm", "uno")
+        base = self.git("rev-parse", "HEAD").strip()
+        self.srv.corrida = dict(self.srv.corrida, config={"agentes": [
+            {"agente": "a", "repo": "proyecto"}, {"agente": "b", "repo": None}, {"agente": "c", "repo": "ajeno"}]})
+        self.esperar(lambda: self.v.latido.corrida()["config"])
+        self.tarea(repo="proyecto")
+        self.v.paso()
+        self.v.buzon.enviar()
+        self.assertEqual(self.srv.pedido, {"corrida_id": 1, "commits": {"proyecto": base}})
+        self.assertEqual(self.srv.eventos[-1]["commit_base"], base)
+        rama = self.git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        self.git("checkout", "-qb", "otra")
+        self.git("commit", "-qm", "dos", "--allow-empty")
+        self.cfg["repos"]["proyecto"]["rama"] = rama      # la rama configurada, no la que esté abierta
+        self.assertEqual(self.v._commits(self.srv.corrida), {"proyecto": base})
+        self.cfg["repos"]["proyecto"]["rama"] = "no-existe"
+        self.assertEqual(self.v._commits(self.srv.corrida), {})
+        for conf in (None, {}, {"agentes": 3}, {"agentes": ["x", {"repo": 4}]}):
+            self.assertEqual(self.v._commits({"config": conf}), {})
 
     def test_reinicio_deja_pausa(self):
         self.v.estado.update(en_curso="7", tareas={"7": {"sesion_id": SES}})

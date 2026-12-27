@@ -397,6 +397,36 @@ def test_punto_17_un_repo_que_falta_en_el_equipo_no_entra(m):
     assert m.vig("/tareas/siguiente", corrida_id=cid)["repo"] == "demo"
 
 
+def test_puntos_24_y_26_la_memoria_llega_se_guarda_y_dice_si_no_hubo_cambios(m):
+    m.panel("POST", "/configuracion", tipo="repo", cambio={"nombre": "demo"}, clave=CLAVE)
+    datos = {"objetivo": "Mejorar", "perfil": "codigo", "agentes": [{"agente": "programador", "porcentaje": 100, "repo": "demo"}]}
+    rechazada = m.panel("POST", "/corridas", 201, **{**datos, "objetivo": "Reescribir"})["id"]
+    m.panel("POST", f"/corridas/{rechazada}/rechazar", motivo="No hace falta")
+    m.latido()
+
+    def sigue(commit=None, **mas):
+        cid = m.panel("POST", "/corridas", 201, **datos, **mas)["id"]
+        m.panel("POST", f"/corridas/{cid}/aprobar", clave=CLAVE)
+        m.latido()
+        return cid, m.vig("/tareas/siguiente", corrida_id=cid, **({"commits": {"demo": commit}} if commit else {}))
+
+    cid, t = sigue()  # un vigilante anterior no manda commits
+    assert "Reescribir" in t["memoria"] and "Motivo: No hace falta" in t["memoria"]
+    assert estado(m, cid)["tareas"][0]["memoria"] == t["memoria"]
+    m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="RESULTADO: listo\nCAMBIOS: uno", commit_base="a" * 40)
+    m.panel("POST", f"/tareas/{t['id']}/calificar", estrellas=5, comentario="Bien")
+    otra, t = sigue("a" * 40)
+    assert t and f"sin cambios desde la corrida {cid}." in t["memoria"]  # avisa, pero no bloquea
+    assert "calificación 5 de 5" in t["memoria"] and "CAMBIOS: uno" in t["memoria"] and len(t["memoria"]) <= 2500
+    assert t["memoria"].index(f"#{cid}") < t["memoria"].index(f"#{rechazada}")
+    assert m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="x", commit_base="/ruta rara")["estado"] == "terminada"
+    _, t = sigue("b" * 40)
+    assert "sin cambios" not in t["memoria"] and "ruta rara" not in t["memoria"]
+    m.vig(f"/tareas/{t['id']}/evento", tipo="fin")
+    _, t = sigue(comunicacion=False)
+    assert "memoria" not in t
+
+
 def test_punto_17_sin_dato_del_vigilante_no_se_comprueba(m):
     m.latido()
     m.panel("POST", "/corridas", 201, objetivo="x", perfil="codigo")

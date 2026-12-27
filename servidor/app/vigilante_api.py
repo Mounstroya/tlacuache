@@ -60,6 +60,7 @@ class Latido(BaseModel):
 
 class Siguiente(BaseModel):
     corrida_id: int
+    commits: dict[str, str] | None = None  # {repo: commit actual}; None: un vigilante anterior
 
 
 class Evento(BaseModel):
@@ -75,6 +76,7 @@ class Evento(BaseModel):
     rama: str | None = None
     archivos: list[str] | None = None
     error: str | None = None
+    commit_base: str | None = None  # del que partió una tarea con repo
 
 
 @rutas.post("/latido")
@@ -88,7 +90,7 @@ def latido(datos: Latido, request: Request):
 def siguiente(datos: Siguiente, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
-        return n.siguiente_tarea(con, s.cfg, datos.corrida_id)
+        return n.siguiente_tarea(con, s.cfg, datos.corrida_id, datos.commits)
 
 
 @rutas.post("/tareas/{tarea_id}/evento")

@@ -5,6 +5,7 @@ import secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from . import memoria
 from .db import ahora, ajuste, guardar_ajuste, registrar
 from .seguridad import huella
 
@@ -602,7 +603,7 @@ def elegir_tarea(con, cid, conf):
     return next((t for t in lista if not total or gastado[t["agente"]] * 100 < partes[t["agente"]] * total), lista[0])
 
 
-def siguiente_tarea(con, cfg, cid):
+def siguiente_tarea(con, cfg, cid, commits=None):
     c = fila_corrida(con, cid)
     if c["estado"] not in VIVAS or c["activada"] is None or paro(con)["activo"]:
         return None
@@ -621,17 +622,20 @@ def siguiente_tarea(con, cfg, cid):
     lim = limites_efectivos(con, conf)
     turnos, minutos = int(min(t["max_turnos"], lim["max_turnos"])), int(min(t["max_minutos"], lim["max_minutos"]))
     token, ts = secrets.token_urlsafe(36), ahora()
+    # Trae textos de otros agentes: si se pidió que no se comuniquen, tampoco va.
+    sabe = memoria.armar(con, t, c["perfil"], lambda m: f"{datetime.fromtimestamp(m, ZoneInfo(cfg.zona_horaria)):%Y-%m-%d}",
+                         (commits or {}).get(t["repo"])) if conf["comunicacion"] else ""
     con.execute("UPDATE tareas SET estado='corriendo', token_hash=?, token_caduca=?, iniciada=?, "
-                "entregas=entregas+1, error=NULL, uso_antes=NULL, previo=? WHERE id=?",
+                "entregas=entregas+1, error=NULL, uso_antes=NULL, previo=?, memoria=? WHERE id=?",
                 (huella(token), ts + minutos * 60 + 600, ts,
-                 _d({k: t[k] for k in ("tokens", "turnos", "minutos", "consumo_semanal")}), t["id"]))
+                 _d({k: t[k] for k in ("tokens", "turnos", "minutos", "consumo_semanal")}), sabe or None, t["id"]))
     con.execute("UPDATE corridas SET estado='corriendo', iniciada=COALESCE(iniciada,?), motivo='' WHERE id=?", (ts, cid))
     registrar(con, "vigilante", "tarea_entregada", t["titulo"], cid, t["id"])
     return {"id": t["id"], "agente": t["agente"], "titulo": t["titulo"],
             "instrucciones": _instrucciones(con, t, conf), "modelo": t["modelo"],
             "herramientas": j(t["herramientas"]), "repo": t["repo"], "max_turnos": turnos,
             "max_minutos": minutos, "sesion_id": t["sesion_id"], "token_agente": token,
-            "entregas_previas": [p["id"] for p in _previas(con, t, conf)]}
+            "entregas_previas": [p["id"] for p in _previas(con, t, conf)], **({"memoria": sabe} if sabe else {})}
 
 
 def _previas(con, t, conf):
@@ -705,6 +709,8 @@ def _aplicar_evento(con, tid, e):
     for k in ("sesion_id", "rama", "error"):
         if e.get(k) is not None:
             campos[k] = str(e[k])[:4000]
+    if re.fullmatch(r"[0-9a-f]{40,64}", e.get("commit_base") or ""):  # si viene mal se ignora: no vale perder el resultado
+        campos["commit_base"] = e["commit_base"]
     if e.get("resultado") is not None:
         campos["resultado"] = str(e["resultado"])[:MAX_RESULTADO]
     if e.get("archivos"):  # una lista vacía no borra lo que entregó el agente
@@ -832,7 +838,7 @@ def calificar(con, tid, estrellas, comentario, actor):
 def ver_tarea(con, t):
     d = {k: t[k] for k in ("id", "corrida_id", "orden", "agente", "titulo", "encargo", "rol", "modelo", "repo",
                            "max_turnos", "max_minutos", "estado", "tokens", "turnos", "minutos", "rama", "error",
-                           "calificacion", "comentario", "iniciada", "terminada", "consumo_semanal")}
+                           "calificacion", "comentario", "iniciada", "terminada", "consumo_semanal", "memoria")}
     d["herramientas"], d["archivos"] = j(t["herramientas"]), j(t["archivos"])
     d["resultado"] = t["entrega"] or t["resultado"]
     # El último mensaje trae el cierre (qué comprobar y preguntas), que puede no estar en la entrega.

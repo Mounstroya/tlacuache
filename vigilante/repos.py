@@ -41,6 +41,23 @@ def _hooks_fuera():
             "-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=all"]
 
 
+def _entorno_lectura(cfg, repo, casa):
+    """git exige declarar de confianza un repo cuyo dueño es otro usuario; solo este."""
+    casa.mkdir(exist_ok=True)
+    (casa / ".gitconfig").write_text('[safe]\n\tdirectory = "{0}"\n\tdirectory = "{0}/.git"\n'.format(
+        cfg["repos"][repo]["ruta"].replace("\\", "\\\\").replace('"', '\\"')), encoding="utf-8")
+    return proceso.entorno_limpio(cfg, HOME=str(casa))
+
+
+def commit_actual(cfg, repo, casa):
+    """El commit del que partiría una copia hecha ahora. Solo lee el original."""
+    origen = cfg["repos"][repo]
+    nombre = "refs/heads/" + origen["rama"] if origen.get("rama") else "HEAD"
+    env = _entorno_lectura(cfg, repo, Path(casa))
+    return _correr(_hooks_fuera() + ["-C", origen["ruta"], "rev-parse", "--verify", nombre + "^{commit}"], env,
+                   str(casa), limite=10)
+
+
 def clonar(cfg, repo, destino, rama, privada):
     """Clona solo el último commit, quita el remoto y crea la rama. Devuelve el commit base.
 
@@ -49,11 +66,7 @@ def clonar(cfg, repo, destino, rama, privada):
     """
     origen = cfg["repos"][repo]
     casa = Path(privada, "casa_git")
-    casa.mkdir(exist_ok=True)
-    # git exige declarar de confianza un repo cuyo dueño es otro usuario; solo este.
-    (casa / ".gitconfig").write_text('[safe]\n\tdirectory = "{0}"\n\tdirectory = "{0}/.git"\n'.format(
-        origen["ruta"].replace("\\", "\\\\").replace('"', '\\"')), encoding="utf-8")
-    env = proceso.entorno_limpio(cfg, HOME=str(casa))
+    env = _entorno_lectura(cfg, repo, casa)
     orden = _hooks_fuera() + ["clone", "-q", "--depth", "1", "--template=",
                                "--config", "core.symlinks=false", "--single-branch", "--no-tags"]
     if origen.get("rama"):

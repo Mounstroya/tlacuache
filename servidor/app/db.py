@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS tareas(
   tokens INTEGER NOT NULL DEFAULT 0, turnos INTEGER NOT NULL DEFAULT 0, minutos REAL NOT NULL DEFAULT 0,
   entrega TEXT, resultado TEXT, rama TEXT, archivos TEXT NOT NULL DEFAULT '[]', error TEXT,
   calificacion INTEGER CHECK(calificacion BETWEEN 1 AND 5), comentario TEXT NOT NULL DEFAULT '',
-  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER);
+  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER, memoria TEXT, commit_base TEXT);
 CREATE INDEX IF NOT EXISTS tareas_corrida ON tareas(corrida_id, orden);
 CREATE TABLE IF NOT EXISTS notas(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
@@ -82,8 +82,10 @@ class Base:
         try:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(ESQUEMA)
-            if "despues_de" not in {f["name"] for f in con.execute("PRAGMA table_info(tareas)")}:
-                con.execute("ALTER TABLE tareas ADD COLUMN despues_de TEXT")
+            hay = {f["name"] for f in con.execute("PRAGMA table_info(tareas)")}
+            for columna in ("despues_de", "memoria", "commit_base"):  # una base anterior se actualiza sola
+                if columna not in hay:
+                    con.execute(f"ALTER TABLE tareas ADD COLUMN {columna} TEXT")
         finally:
             con.close()
         with self.escribir() as con:
