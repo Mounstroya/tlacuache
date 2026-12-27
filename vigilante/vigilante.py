@@ -595,7 +595,8 @@ class Vigilante:
                     self._por_uso = bool(paro)
                 if not paro and ahora >= limite:
                     paro = "falla", "Se acabó el tiempo de la tarea"
-                if not paro and flujo.turnos > max_turnos + 1:
+                # Al terminar bien, Claude informa num_turns contado de otra forma: ya no hay nada que cortar.
+                if not paro and flujo.subtipo != "success" and flujo.turnos > max_turnos + 1:
                     paro = "falla", "La tarea pasó su tope de turnos"
                 if paro:
                     self.registrar("Deteniendo la tarea {}: {}".format(t["id"], paro[1]))

@@ -352,7 +352,8 @@ class Procesos(Banco):
             self.srv.eventos.clear()
             self.v = self.nuevo()
             self.v.recuperar()
-            self.esperar(lambda: self.srv.eventos)
+            # el buzón puede reenviar antes la pausa de la vez pasada: se espera al evento de esta
+            self.esperar(lambda: tipo in self.tipos())
             self.assertEqual(self.tipos()[-1], tipo)
             self.assertEqual(self.v.estado["tareas"]["7"]["turnos"], turnos)
         self.assertEqual(self.v.estado["corridas"]["1"]["fallas"], 1)

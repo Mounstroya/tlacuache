@@ -68,6 +68,8 @@ di(type="rate_limit_event", rate_limit_info={
         "seven_day": {"utilization": G.get("ev_semana", 16) / 100, "resetsAt": R7}}})
 di(type="assistant", message={"id": "m1", "usage": {"input_tokens": 10, "output_tokens": 5,
                                                     "cache_read_input_tokens": 9999}})
+for n in range(G.get("mensajes", 0)):
+    di(type="assistant", message={"id": "x{}".format(n), "usage": {"output_tokens": 1}})
 if G.get("hacer"):       # lo que un agente hostil intentaría desde dentro
     exec(G["hacer"])
 if modo in ("cuelga", "terco"):
@@ -89,5 +91,6 @@ if G.get("trampa"):     # intenta que el git del vigilante ejecute código del a
         os.chmod(".git/hooks/" + n, 0o755)
     open(".git/config", "a").write('[core]\n\tfsmonitor = "touch \'{0}\'; false"\n[filter "x"]\n\tclean = "touch \'{0}\'; cat"\n'.format(marca))
     open(".gitattributes", "w").write("* filter=x\n")
-di(type="result", is_error=False, subtype="success", num_turns=2, session_id=SES, usage={"input_tokens": 20, "output_tokens": 10},
+di(type="result", is_error=False, subtype="success", num_turns=G.get("turnos", 2), session_id=SES, usage={"input_tokens": 20, "output_tokens": 10},
    result=G.get("respuesta", "Hecho con " + os.environ.get("AGENTES_TOKEN_TAREA", "") + "\nRESULTADO: listo\nPREGUNTAS: ninguna"))
+time.sleep(G.get("demora", 0))

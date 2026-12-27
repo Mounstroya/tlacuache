@@ -428,6 +428,21 @@ class Tareas(unittest.TestCase):
         self.assertEqual(self.tipos()[-1], "error")
         self.assertIn("tiempo", self.srv.eventos[-1]["error"])
 
+    def test_tope_de_turnos_corta_lo_que_sigue_corriendo(self):
+        self.guion(modo="cuelga", mensajes=9)
+        self.tarea(max_turnos=5)
+        self.v.paso()
+        self.v.buzon.enviar()
+        self.assertEqual(self.tipos()[-1], "error")
+        self.assertIn("turnos", self.srv.eventos[-1]["error"])
+
+    def test_terminar_bien_no_cuenta_como_exceso(self):
+        self.guion(turnos=80, demora=2)
+        self.tarea(max_turnos=5)
+        self.v.paso()
+        self.v.buzon.enviar()
+        self.assertEqual(self.tipos()[-1], "fin")
+
     def test_tareas_rechazadas_sin_lanzar(self):
         for k in (dict(herramientas=["Read", "Agent"]), dict(herramientas=["Bash"]), dict(repo="otro"),
                   dict(modelo="--bare"), dict(id="../x"), dict(sesion_id="--resume"), dict(max_turnos=0)):
