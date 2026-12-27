@@ -135,6 +135,7 @@ def reglas_permiso(herramientas, comandos):
 
 def ajustes_claude(cfg, herramientas):
     a = {"enableArtifact": False,
+         "attribution": {"commit": "", "pr": ""},   # los commits salen sin firma de coautoría
          "permissions": {"disableBypassPermissionsMode": "disable", "deny": [
              "Read(**/.env)", "Read(**/.env.*)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa*)",
              "Read(**/id_ed25519*)", "Read(**/.credentials.json)", "Edit(**/.git/**)",

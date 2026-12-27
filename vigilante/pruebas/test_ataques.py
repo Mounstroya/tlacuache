@@ -415,6 +415,13 @@ class Reloj(unittest.TestCase):
 
 
 @unittest.skipUnless(HAY_BWRAP, "sin bwrap")
+class SinCoautoria(unittest.TestCase):
+    def test_los_commits_salen_sin_firma(self):
+        for h in ([], ["Bash"]):
+            cfg = {"carpeta_claude": None, "dominios_comandos": []}
+            self.assertEqual(proceso.ajustes_claude(cfg, h)["attribution"], {"commit": "", "pr": ""})
+
+
 class Aislamiento(Banco):
     def test_sin_red_salvo_el_servidor(self):
         vecino = socket.socket()        # hace de puerto local de otro contenedor
