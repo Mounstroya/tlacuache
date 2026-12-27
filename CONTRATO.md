@@ -48,3 +48,6 @@ Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestr
 
 ## Orden (27 dic)
 16. Una tarea puede llevar `despues_de: [id]` de la misma corrida y no se entrega hasta que esas terminen. Si no se indica, las del agente Revisor esperan a todas las tareas de otros agentes. Si una dependencia falla, la tarea sale igual con las entregas que haya; si no hay ninguna, se cancela sin gastar. Se rechazan ciclos. Una tarea en pausa conserva la prioridad.
+
+## Lo que acepta el equipo (27 dic, tras la prueba de integración)
+17. El latido lleva `acepta: {modelos: [], herramientas: []}`: lo que permite la configuración del vigilante hoy. `Bash` no aparece si falta `socat`. El servidor rechaza con 422 crear, repetir o ampliar una corrida que pida otra cosa. Si el equipo deja de aceptar algo de una corrida ya aprobada, esa tarea no se entrega y la corrida espera con el motivo a la vista; no cuenta como falla. Sin `acepta` (vigilante anterior) no se comprueba. El vigilante sigue revisando cada tarea por su cuenta.

@@ -96,18 +96,14 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 - Detener una tarea real en menos de 60 segundos y retomarla.
 - La lista completa del vigilante está en [su README](vigilante/README.md#por-comprobar-con-el-usuario-real).
 
-Pendientes conocidos al unir las piezas (27 de diciembre de 2026):
-- Al llegar a la reserva o al tope de 5 horas, el servidor puede marcar la corrida como fallida en vez de dejarla en espera. Hay que aprobarla otra vez. La corrección está en curso.
-- El Revisor no ve la rama del Programador ni los archivos de otros agentes; solo el principio de su entrega.
-
-Detalles en [agentes/PENDIENTES_INTEGRACION.md](agentes/PENDIENTES_INTEGRACION.md). El modo Automático viene apagado y así debe seguir por ahora.
+Servidor y vigilante ya se probaron juntos con un Claude falso. Lo que sigue abierto está en [agentes/PENDIENTES_INTEGRACION.md](agentes/PENDIENTES_INTEGRACION.md). El modo Automático viene apagado y así debe seguir por ahora.
 
 ## Pruebas
 ```sh
 python3 agentes/pruebas/test_definiciones.py
 cd vigilante && python3 -m unittest pruebas.test_vigilante
 ```
-Las del servidor corren en un contenedor: ver su README. Ninguna gasta tokens.
+Las del servidor corren en un contenedor: ver su README. Las que unen todo están en [pruebas_integracion](pruebas_integracion/README.md). Ninguna gasta tokens.
 
 ## Crédito y licencia
 El vigilante deriva de [leftover](https://github.com/iampreetdave-max/leftover), de Preet Dave, con licencia MIT. El aviso original está en [vigilante/LICENSE.leftover](vigilante/LICENSE.leftover) y debe conservarse en las copias.

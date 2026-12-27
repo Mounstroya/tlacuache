@@ -202,7 +202,7 @@ class Vigilante:
             topes = duros
         with self.candado:
             s = dict(self.situacion)
-        return dict(s, uso=self.uso(topes)[0], topes=duros)
+        return dict(s, uso=self.uso(topes)[0], topes=duros, acepta=configuracion.aceptadas(self.cfg))
 
     # ---- decisiones ----
 

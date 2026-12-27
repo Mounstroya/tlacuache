@@ -145,6 +145,29 @@ def motivo_para_no_iniciar(con, cfg, corrida_cfg):
     return None
 
 
+def no_aceptado(con, nombre, modelo, herramientas):
+    """Por qué este equipo rechazaría a un agente, o None. Sin dato del vigilante no se puede saber."""
+    acepta = vigilante(con).get("acepta")
+    if not acepta:
+        return None
+    fuera = [h for h in herramientas if h not in acepta["herramientas"]]
+    if modelo not in acepta["modelos"]:
+        que, si = f"el modelo «{modelo}»", acepta["modelos"]
+    elif fuera:
+        que, si = f"la herramienta {', '.join(fuera)}", acepta["herramientas"]
+    else:
+        return None
+    return (f"Este equipo no acepta {que} de «{nombre}». Acepta: {', '.join(si)}. Cambia al agente en Ajustes o "
+            "permítelo en la configuración del vigilante" + (" (Bash además necesita socat)." if "Bash" in fuera else "."))
+
+
+def motivo_de_espera(con, cfg, cid, conf):
+    """Lo que impide entregar algo ahora: el uso, el horario o que el equipo ya no acepte lo que sigue."""
+    m = motivo_para_no_iniciar(con, cfg, conf)
+    t = None if m else elegir_tarea(con, cid, conf)
+    return m or (t and no_aceptado(con, t["titulo"], t["modelo"], j(t["herramientas"])))
+
+
 # ---------------------------------------------------------------- corridas
 
 def fila_corrida(con, id_):
@@ -174,6 +197,7 @@ def crear_corrida(con, cfg, datos, origen, repetida_de=None):
         if a["id"] in vistos:
             raise ErrorNegocio(f"El agente «{a['nombre']}» está repetido.", 422)
         vistos.add(a["id"])
+        _exigir_aceptado(con, a)
         repo = p.get("repo") or None
         if repo and not con.execute("SELECT 1 FROM repos WHERE nombre=? AND activo=1", (repo,)).fetchone():
             raise ErrorNegocio(f"El repo «{repo}» no está permitido.", 422)
@@ -232,6 +256,12 @@ def crear_corrida(con, cfg, datos, origen, repetida_de=None):
     _exigir_sin_ciclos(con, cid)
     registrar(con, origen, "corrida_creada", f"Corrida {estado}", cid)
     return cid
+
+
+def _exigir_aceptado(con, agente):
+    m = no_aceptado(con, agente["nombre"], agente["modelo"], j(agente["herramientas"]))
+    if m:
+        raise ErrorNegocio(m, 422)
 
 
 def _lista_orden(valor, validos):
@@ -295,6 +325,7 @@ def agregar_tarea(con, cid, datos, actor):
     a = con.execute("SELECT * FROM agentes WHERE id=? AND activo=1", (parte["agente"],)).fetchone()
     if not a:
         raise ErrorNegocio("Ese agente ya no está disponible.", 422)
+    _exigir_aceptado(con, a)
     if con.execute("SELECT COUNT(*) FROM tareas WHERE corrida_id=?", (cid,)).fetchone()[0] >= MAX_TAREAS:
         raise ErrorNegocio(f"Una corrida lleva hasta {MAX_TAREAS} tareas.", 422)
     tid = _crear_tarea(con, cid, a, conf, _texto(datos.get("titulo"), "el título", 200),
@@ -462,7 +493,7 @@ def recibir_latido(con, cfg, datos):
     guardar_ajuste(con, "vigilante", {
         "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"),
         "tarea_id": datos.get("tarea_id"), "topes": datos.get("topes") or anterior.get("topes") or {},
-        "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
+        "acepta": datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
 
     # Tareas que el vigilante ya no tiene (por ejemplo, se reinició): se pausan para poder retomarlas.
     for t in con.execute("SELECT * FROM tareas WHERE estado='corriendo' AND iniciada<?",
@@ -480,7 +511,7 @@ def recibir_latido(con, cfg, datos):
         activa = None
     elif estado_v == "libre" and suya and datos.get("tarea_id") is None:
         # En espera (tope, lectura dudosa, horario): la corrida sigue activa y solo se explica por qué no avanza.
-        espera = motivo_para_no_iniciar(con, cfg, j(activa["config"])) or motivo_v
+        espera = motivo_de_espera(con, cfg, activa["id"], j(activa["config"])) or motivo_v
         if espera and espera != activa["motivo"]:
             con.execute("UPDATE corridas SET motivo=? WHERE id=?", (espera, activa["id"]))
     parar, motivo = False, ""
@@ -544,7 +575,7 @@ def siguiente_tarea(con, cfg, cid):
     if con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
         return None
     conf = j(c["config"])
-    espera = motivo_para_no_iniciar(con, cfg, conf)
+    espera = motivo_de_espera(con, cfg, cid, conf)
     if espera:
         if espera != c["motivo"]:
             con.execute("UPDATE corridas SET motivo=? WHERE id=?", (espera, cid))
@@ -851,7 +882,7 @@ def resumen(con, cfg):
         "ahora": ahora(), "zona_horaria": cfg.zona_horaria, "modo": ajuste(con, "modo"),
         "paro": paro(con),
         "vigilante": {"conectado": conectado(con, cfg), "ultimo_latido": v.get("recibido"), "estado": v.get("estado"),
-                      "motivo": v.get("motivo") or "", "corrida_id": v.get("corrida_id")},
+                      "motivo": v.get("motivo") or "", "corrida_id": v.get("corrida_id"), "acepta": v.get("acepta")},
         "uso": uso, "uso_vigente": bool(v.get("uso_vigente")),
         "lectura_max_segundos": topes.get("lectura_max_segundos") or SIN_LECTURA,
         "topes": topes, "limites": ajuste(con, "limites"),

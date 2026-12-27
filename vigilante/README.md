@@ -26,6 +26,8 @@ Para detener todo: crear `STOP` en la carpeta de datos. Mientras exista, no arra
 - Una corrida bloqueada se libera deteniéndola y volviéndola a aprobar en el panel.
 - **Paro:** SIGINT a claude, 60 s de espera y SIGKILL al grupo y a los hijos que se hayan salido de él.
 
+- **Lo que acepta:** cada latido informa los modelos y herramientas permitidos aquí, para que el servidor rechace lo demás al crear la corrida. `Bash` no se ofrece si falta `socat`.
+
 ## Aislamiento
 1. Usuario `agentes`, sin sudo ni Docker, y unidad systemd que oculta `/home`.
 2. Cada tarea va en `bwrap`: solo ve el sistema de solo lectura, su carpeta de trabajo y la carpeta de Claude. No ve otros home, `/run`, los repos originales, los topes ni el token del vigilante.

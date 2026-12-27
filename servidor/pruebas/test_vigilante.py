@@ -310,3 +310,30 @@ def test_suma_lo_gastado_antes_y_despues_de_la_pausa(m):
     x = estado(m, cid)["tareas"][0]
     assert (x["tokens"], x["turnos"], x["minutos"], x["consumo_semanal"]) == (150, 4, 3, 3)
     assert x["archivos"] == ["a.md"]
+
+
+def test_punto_17_lo_que_el_equipo_no_acepta_no_entra(m):
+    acepta = {"modelos": ["sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Write", "Edit"]}
+    reparto = [{"agente": "vendedor", "porcentaje": 100}]
+    datos = {"objetivo": "x", "perfil": "ventas", "agentes": reparto}
+    m.latido(acepta=acepta)
+    r = m.panel("POST", "/corridas", 422, objetivo="x", perfil="codigo")
+    assert "Bash" in r["detail"] and "Programador" in r["detail"] and "socat" in r["detail"]
+    cid = m.panel("POST", "/corridas", 201, **datos)["id"]
+    m.latido(acepta={**acepta, "modelos": ["opus"]})
+    m.panel("POST", f"/corridas/{cid}/tareas", 422, agente="vendedor", titulo="t", encargo="e")
+    m.panel("POST", f"/corridas/{cid}/repetir", 422)
+    # Aprobada antes de que el equipo cambiara: espera con el motivo, sin fallas, y sale cuando vuelve a aceptarlo.
+    m.panel("POST", f"/corridas/{cid}/aprobar", clave=CLAVE)
+    assert m.vig("/tareas/siguiente", corrida_id=cid) is None
+    m.latido(cid, acepta={**acepta, "modelos": ["opus"]}, motivo="otro motivo")
+    c = m.panel("GET", "/resumen")["corrida"]
+    assert c["estado"] == "aprobada" and "«sonnet»" in c["motivo"] and c["tareas"][0]["estado"] == "pendiente"
+    m.latido(cid, acepta=acepta)
+    assert m.vig("/tareas/siguiente", corrida_id=cid)["modelo"] == "sonnet"
+    m.vig("/latido", 422, acepta={"modelos": "sonnet"})
+
+
+def test_punto_17_sin_dato_del_vigilante_no_se_comprueba(m):
+    m.latido()
+    m.panel("POST", "/corridas", 201, objetivo="x", perfil="codigo")

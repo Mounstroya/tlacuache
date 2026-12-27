@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -132,6 +133,13 @@ def cargar_config(ruta):
         if r.get("rama") is not None and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", str(r["rama"])):
             raise ErrorConfiguracion("Rama no válida en el repo {}".format(nombre))
     return cfg
+
+
+def aceptadas(cfg):
+    """Modelos y herramientas que una tarea puede pedir hoy en este equipo; van en el latido."""
+    sin_bash = cfg["aislamiento"] == "bwrap" and not shutil.which("socat")
+    return {"modelos": list(cfg["modelos"]),
+            "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)]}
 
 
 def leer_token(ruta):

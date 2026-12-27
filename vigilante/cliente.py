@@ -138,14 +138,20 @@ class Latido(threading.Thread):
             self.fallas, self.respuesta, self.ultimo_bien = 0, r, time.monotonic()
         return True
 
+    def vaciar(self):
+        try:
+            self.buzon.enviar(limite=self.cada / 2)
+        except Exception as e:
+            self.registrar("No se pudo vaciar el buzón: {}".format(e))
+
     def run(self):
         while not self.fin.is_set():
             t = time.monotonic()
+            # tras una caída (del servidor o del vigilante), primero lo pendiente: un latido sin tarea la daría por perdida
+            if self.fallas or self.respuesta is None:
+                self.vaciar()
             if self.latir():
-                try:
-                    self.buzon.enviar(limite=self.cada / 2)
-                except Exception as e:
-                    self.registrar("No se pudo vaciar el buzón: {}".format(e))
+                self.vaciar()
             self.fin.wait(max(0.01, self.cada - (time.monotonic() - t)))
 
     def corrida(self):

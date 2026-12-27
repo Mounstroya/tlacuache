@@ -100,6 +100,8 @@ class Respuestas(Banco):
         self.assertTrue(self.v.estado["corridas"]["1"]["bloqueada"])
 
     def test_error_interno_en_paso_cuenta(self):
+        self.v.latido.fin.set()     # el latido usa el mismo cliente: si falla tres veces antes, frena y no cuenta
+        self.v.latido.join(5)
         with mock.patch.object(self.v.cliente, "pedir", side_effect=RuntimeError("x")):
             self.v.intento()
             self.v.intento()
@@ -225,6 +227,29 @@ class Contrato(Banco):
         self.srv.caido = False
         b.enviar()
         self.assertEqual(self.srv.eventos[0]["evento_id"], guardado)
+
+    def test_9_tras_una_caida_lo_pendiente_va_antes_que_el_latido(self):
+        """Al revés, el servidor daría por perdida una tarea que solo estaba en pausa."""
+        self.v.latido.fin.set()
+        self.v.latido.join(5)
+        for fallas, respuesta in ((0, None), (3, {})):      # se reinició el vigilante; volvió el servidor
+            rutas, real = [], self.v.cliente.pedir
+            l = vig.Latido(self.v.cliente, self.v.armar_latido, self.v.buzon, self.v.registrar, 0.1)
+            l.fallas, l.respuesta = fallas, respuesta
+            self.v.evento("7", "pausa", error="prueba")
+            with self.subTest(fallas=fallas), mock.patch.object(
+                    self.v.cliente, "pedir", lambda m, r, c=None: (rutas.append(r.split("/")[-1]), real(m, r, c))[1]):
+                l.start()
+                self.esperar(lambda: len(rutas) > 1)
+                l.fin.set()
+                l.join(5)
+                self.assertEqual(rutas[:2], ["evento", "latido"])
+
+    def test_17_el_latido_dice_lo_que_acepta_el_equipo(self):
+        self.v.cfg.update(modelos=["haiku"], herramientas=["Read", "Bash"], aislamiento="bwrap")
+        for socat, h in ((None, ["Read"]), ("/usr/bin/socat", ["Read", "Bash"])):
+            with mock.patch.object(configuracion.shutil, "which", return_value=socat):
+                self.assertEqual(self.v.armar_latido()["acepta"], {"modelos": ["haiku"], "herramientas": h})
 
     def test_10_el_latido_lleva_los_topes_duros(self):
         self.srv.corrida = {"id": 1, "estado": "aprobada", "config": {"topes": {"reserva_semanal": 50, "max_turnos": 3}}}

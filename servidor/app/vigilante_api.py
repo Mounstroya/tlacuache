@@ -42,6 +42,11 @@ class Topes(BaseModel):
     lectura_max_segundos: float = Field(300, gt=0)
 
 
+class Acepta(BaseModel):
+    modelos: list[str] = Field(max_length=100)
+    herramientas: list[str] = Field(max_length=100)
+
+
 class Latido(BaseModel):
     uso: Uso | None = None
     corrida_id: int | None = None
@@ -49,6 +54,7 @@ class Latido(BaseModel):
     estado: Literal["libre", "corriendo", "deteniendo", "bloqueado"] | None = None
     motivo: str | None = None
     topes: Topes | None = None
+    acepta: Acepta | None = None  # None: un vigilante anterior, que no lo informa
 
 
 class Siguiente(BaseModel):
