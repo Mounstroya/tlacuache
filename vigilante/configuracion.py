@@ -136,10 +136,11 @@ def cargar_config(ruta):
 
 
 def aceptadas(cfg):
-    """Modelos y herramientas que una tarea puede pedir hoy en este equipo; van en el latido."""
+    """Modelos, herramientas y repos (solo el nombre) que una tarea puede pedir hoy aquí; van en el latido."""
     sin_bash = cfg["aislamiento"] == "bwrap" and not shutil.which("socat")
     return {"modelos": list(cfg["modelos"]),
-            "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)]}
+            "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
+            "repos": list(cfg["repos"])}
 
 
 def leer_token(ruta):

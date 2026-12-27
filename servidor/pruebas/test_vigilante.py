@@ -334,6 +334,34 @@ def test_punto_17_lo_que_el_equipo_no_acepta_no_entra(m):
     m.vig("/latido", 422, acepta={"modelos": "sonnet"})
 
 
+def test_punto_17_un_repo_que_falta_en_el_equipo_no_entra(m):
+    todo = {"modelos": ["haiku", "sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Write", "Edit", "Bash"]}
+    m.panel("POST", "/configuracion", tipo="repo", cambio={"nombre": "demo"}, clave=CLAVE)
+    datos = {"objetivo": "x", "perfil": "codigo", "agentes": [{"agente": "programador", "porcentaje": 100, "repo": "demo"}]}
+    m.latido(acepta={**todo, "repos": ["otro"]})
+    r = m.panel("POST", "/corridas", 422, **datos)
+    assert "repo «demo»" in r["detail"] and "Programador" in r["detail"] and "Acepta: otro" in r["detail"]
+    m.panel("POST", "/corridas", 201, objetivo="x", perfil="codigo")  # sin repo no estorba
+    m.latido(acepta={**todo, "repos": ["demo"]})
+    cid = m.panel("POST", "/corridas", 201, **datos)["id"]
+    m.latido(acepta={**todo, "repos": []})
+    assert "Acepta: ninguno" in m.panel("POST", f"/corridas/{cid}/repetir", 422)["detail"]
+    m.panel("POST", f"/corridas/{cid}/tareas", 422, agente="programador", titulo="t", encargo="e")
+    # Aprobada y después falta el repo: espera con el motivo, sin fallas, y sale cuando vuelve.
+    m.panel("POST", f"/corridas/{cid}/aprobar", clave=CLAVE)
+    assert m.vig("/tareas/siguiente", corrida_id=cid) is None
+    c = m.panel("GET", "/resumen")["corrida"]
+    assert c["estado"] == "aprobada" and "repo «demo»" in c["motivo"] and c["tareas"][0]["estado"] == "pendiente"
+    m.latido(cid, acepta={**todo, "repos": ["demo"]})
+    assert m.vig("/tareas/siguiente", corrida_id=cid)["repo"] == "demo"
+
+
 def test_punto_17_sin_dato_del_vigilante_no_se_comprueba(m):
     m.latido()
     m.panel("POST", "/corridas", 201, objetivo="x", perfil="codigo")
+    # Un vigilante anterior informa modelos y herramientas, pero no los repos.
+    m.panel("POST", "/configuracion", tipo="repo", cambio={"nombre": "demo"}, clave=CLAVE)
+    m.latido(acepta={"modelos": ["haiku", "sonnet", "opus"],
+                     "herramientas": ["Read", "Glob", "Grep", "Write", "Edit", "Bash"]})
+    m.panel("POST", "/corridas", 201, objetivo="x", perfil="codigo",
+            agentes=[{"agente": "programador", "porcentaje": 100, "repo": "demo"}])

@@ -246,10 +246,14 @@ class Contrato(Banco):
                 self.assertEqual(rutas[:2], ["evento", "latido"])
 
     def test_17_el_latido_dice_lo_que_acepta_el_equipo(self):
-        self.v.cfg.update(modelos=["haiku"], herramientas=["Read", "Bash"], aislamiento="bwrap")
+        self.v.cfg.update(modelos=["haiku"], herramientas=["Read", "Bash"], aislamiento="bwrap",
+                          repos={"demo": {"ruta": "/ruta/privada"}})
         for socat, h in ((None, ["Read"]), ("/usr/bin/socat", ["Read", "Bash"])):
             with mock.patch.object(configuracion.shutil, "which", return_value=socat):
-                self.assertEqual(self.v.armar_latido()["acepta"], {"modelos": ["haiku"], "herramientas": h})
+                self.assertEqual(self.v.armar_latido()["acepta"],
+                                 {"modelos": ["haiku"], "herramientas": h, "repos": ["demo"]})  # sin rutas
+        self.v.cfg["repos"] = {}
+        self.assertEqual(self.v.armar_latido()["acepta"]["repos"], [])
 
     def test_10_el_latido_lleva_los_topes_duros(self):
         self.srv.corrida = {"id": 1, "estado": "aprobada", "config": {"topes": {"reserva_semanal": 50, "max_turnos": 3}}}

@@ -372,7 +372,8 @@ class Escenario9(Base):
     def test(self):
         e = self.e
         acepta = e.panel("GET", "/resumen")["vigilante"]["acepta"]
-        self.assertEqual(acepta, {"modelos": ["haiku", "sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"]})
+        self.assertEqual(acepta, {"modelos": ["haiku", "sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"],
+                                  "repos": ["proyecto-ficticio"]})
         m = self.rechaza(422, e.proponer, {"programador": 100})
         self.assertIn("no acepta la herramienta Bash de «Programador»", m)
         self.assertIn("Bash", self.rechaza("MCP", e.admin, "proponer_corrida", objetivo="x", perfil="codigo"))

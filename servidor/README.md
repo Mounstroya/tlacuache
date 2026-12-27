@@ -65,8 +65,8 @@ Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las qu
 - **Espera:** aunque la corrida esté aprobada, no se entregan tareas si hay STOP, el vigilante no da señal desde hace
   más de 40 s, la lectura del uso falló, es vieja o no es confiable, está encendido el uso extra, se llegó a la reserva
   o al tope de 5 horas, o es otra hora. El motivo se ve en la corrida.
-- **Lo que el equipo no acepta:** una corrida que pida un modelo o una herramienta fuera de la configuración del vigilante
-  se rechaza al crearla. Si el equipo cambia después de aprobarla, espera con el motivo.
+- **Lo que el equipo no acepta:** una corrida que pida un modelo, una herramienta o un repo fuera de la configuración del
+  vigilante se rechaza al crearla. Si el equipo cambia después de aprobarla, espera con el motivo.
 - **Tarea en pausa:** si la corrida sigue activa, sale primero en cuanto se pueda y continúa su sesión.
 - **Vigilante bloqueado:** la corrida pasa a «Falló» y conserva lo pendiente. Revisa el motivo y usa «Aprobar otra vez».
 

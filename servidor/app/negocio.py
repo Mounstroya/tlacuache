@@ -145,8 +145,8 @@ def motivo_para_no_iniciar(con, cfg, corrida_cfg):
     return None
 
 
-def no_aceptado(con, nombre, modelo, herramientas):
-    """Por qué este equipo rechazaría a un agente, o None. Sin dato del vigilante no se puede saber."""
+def no_aceptado(con, nombre, modelo, herramientas, repo):
+    """Por qué este equipo rechazaría una tarea, o None. Sin dato del vigilante no se puede saber."""
     acepta = vigilante(con).get("acepta")
     if not acepta:
         return None
@@ -155,6 +155,9 @@ def no_aceptado(con, nombre, modelo, herramientas):
         que, si = f"el modelo «{modelo}»", acepta["modelos"]
     elif fuera:
         que, si = f"la herramienta {', '.join(fuera)}", acepta["herramientas"]
+    elif repo and acepta.get("repos") is not None and repo not in acepta["repos"]:
+        return (f"Este equipo no acepta el repo «{repo}» de «{nombre}». Acepta: {', '.join(acepta['repos']) or 'ninguno'}. "
+                "Elige otro repo o agrégalo en la configuración del vigilante.")
     else:
         return None
     return (f"Este equipo no acepta {que} de «{nombre}». Acepta: {', '.join(si)}. Cambia al agente en Ajustes o "
@@ -165,7 +168,7 @@ def motivo_de_espera(con, cfg, cid, conf):
     """Lo que impide entregar algo ahora: el uso, el horario o que el equipo ya no acepte lo que sigue."""
     m = motivo_para_no_iniciar(con, cfg, conf)
     t = None if m else elegir_tarea(con, cid, conf)
-    return m or (t and no_aceptado(con, t["titulo"], t["modelo"], j(t["herramientas"])))
+    return m or (t and no_aceptado(con, t["titulo"], t["modelo"], j(t["herramientas"]), t["repo"]))
 
 
 # ---------------------------------------------------------------- corridas
@@ -197,10 +200,10 @@ def crear_corrida(con, cfg, datos, origen, repetida_de=None):
         if a["id"] in vistos:
             raise ErrorNegocio(f"El agente «{a['nombre']}» está repetido.", 422)
         vistos.add(a["id"])
-        _exigir_aceptado(con, a)
         repo = p.get("repo") or None
         if repo and not con.execute("SELECT 1 FROM repos WHERE nombre=? AND activo=1", (repo,)).fetchone():
             raise ErrorNegocio(f"El repo «{repo}» no está permitido.", 422)
+        _exigir_aceptado(con, a, repo)
         agentes.append({"agente": a["id"], "porcentaje": _entero(p.get("porcentaje"), 1, 100, "El porcentaje"),
                         "encargo": _texto(p.get("encargo"), "el encargo", 8000, False), "repo": repo})
         filas.append(a)
@@ -258,8 +261,8 @@ def crear_corrida(con, cfg, datos, origen, repetida_de=None):
     return cid
 
 
-def _exigir_aceptado(con, agente):
-    m = no_aceptado(con, agente["nombre"], agente["modelo"], j(agente["herramientas"]))
+def _exigir_aceptado(con, agente, repo):
+    m = no_aceptado(con, agente["nombre"], agente["modelo"], j(agente["herramientas"]), repo)
     if m:
         raise ErrorNegocio(m, 422)
 
@@ -325,7 +328,7 @@ def agregar_tarea(con, cid, datos, actor):
     a = con.execute("SELECT * FROM agentes WHERE id=? AND activo=1", (parte["agente"],)).fetchone()
     if not a:
         raise ErrorNegocio("Ese agente ya no está disponible.", 422)
-    _exigir_aceptado(con, a)
+    _exigir_aceptado(con, a, parte["repo"])
     if con.execute("SELECT COUNT(*) FROM tareas WHERE corrida_id=?", (cid,)).fetchone()[0] >= MAX_TAREAS:
         raise ErrorNegocio(f"Una corrida lleva hasta {MAX_TAREAS} tareas.", 422)
     tid = _crear_tarea(con, cid, a, conf, _texto(datos.get("titulo"), "el título", 200),

@@ -45,6 +45,7 @@ class Topes(BaseModel):
 class Acepta(BaseModel):
     modelos: list[str] = Field(max_length=100)
     herramientas: list[str] = Field(max_length=100)
+    repos: list[str] | None = Field(None, max_length=1000)  # None: un vigilante anterior, que no los informa
 
 
 class Latido(BaseModel):
