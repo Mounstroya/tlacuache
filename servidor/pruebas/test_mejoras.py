@@ -60,6 +60,15 @@ def test_respaldo_por_seccion(m):
         ("Se cae", "alta", "app/b.py:3", "Falta validar"), ("Texto largo", "", "", "sin lugar")]
 
 
+def test_respaldo_como_suelen_escribirlo():
+    texto = ("VEREDICTO: sirve\n\nHALLAZGOS\n1. MEDIA · El gasto puede no contarse. En a.py, `suma` lo omite.\n   Certeza: confirmado.\n"
+             "2. BAJA · Hueco de prueba\n\nSIN FALLAS A LA VISTA\n- Sumas y promedio: bien.")
+    assert [(x["gravedad"], x["titulo"], x["detalle"]) for x in hallazgos.de_texto(texto)] == [
+        ("media", "El gasto puede no contarse", "En a.py, `suma` lo omite. Certeza: confirmado."), ("baja", "Hueco de prueba", "")]
+    [largo] = hallazgos.de_texto("HALLAZGOS:\n- Alta velocidad " + "x" * 300)
+    assert largo["gravedad"] == "" and len(largo["titulo"]) == 160 and largo["detalle"].endswith("x" * 300)
+
+
 def test_respaldo_con_una_sola_tarjeta(m):
     _, h = entregar(m, None, None, "RESULTADO: listo\nCAMBIOS: uno y dos\nPREGUNTAS: ninguna")
     assert [(x["tipo"], x["detalle"], x["arreglable"]) for x in h] == [("resultado", "uno y dos", False)]

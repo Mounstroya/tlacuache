@@ -12,6 +12,8 @@ LARGOS = {"titulo": 160, "detalle": 4000, "lugar": 300, "medio": 60, "texto": 50
 VISIBLES = 14 * 86400    # una tarjeta sin tocar deja de estar entre las nuevas; se conserva y no cuenta como señal
 BUENOS = ("usado", "arreglando", "por_programar", "programado")
 RENGLON = re.compile(r"^[ \t]*(?:[-*•]|\d+[.)])[ \t]+", re.M)
+NIVEL = re.compile(r"(?:\[(alta|media|baja)\]|(alta|media|baja)(?=\s*[·:—–-]))\s*[·:—–-]?\s*", re.I)
+TITULO_SUELTO = re.compile(r"^[ \t#*]*[A-ZÁÉÍÓÚÑ]{2,}(?: [A-ZÁÉÍÓÚÑ]+)+[ \t*:]*$", re.M)
 BLOQUEADA = re.compile(r"^\W*RESULTADO\W+bloquead[oa]\b", re.M | re.I)
 
 
@@ -37,18 +39,28 @@ def validar(lista):
 
 
 def de_texto(*textos):
-    """Respaldo: la sección HALLAZGOS del cierre, un renglón por cada uno: «- [alta] Título | lugar | detalle»."""
+    """Respaldo: la sección HALLAZGOS del cierre, uno por viñeta o número. Entiende «- [alta] Título | lugar | detalle» y
+    «1. MEDIA · Título. Detalle»."""
     for texto in textos:
         partes = ENCABEZADO.split(texto or "")
         cuerpo = next((c for n, c in zip(partes[1::2], partes[2::2]) if n == "HALLAZGOS"), "")
+        cuerpo = TITULO_SUELTO.split(cuerpo, 1)[0]  # hasta el siguiente encabezado de varias palabras
         lista = []
         for renglon in RENGLON.split(cuerpo)[1:MAXIMO + 1]:
             renglon = " ".join(renglon.replace("**", "").split())
-            m = re.match(r"\[(alta|media|baja)\]\s*", renglon, re.I)
-            campos = [c.strip() for c in renglon[m.end() if m else 0:].split("|", 2)]
-            if campos[0] and campos[0].lower().rstrip(".") not in ("ninguno", "ninguna", "nada"):
-                lista.append({"tipo": "problema", "gravedad": m[1].lower() if m else "", "titulo": campos[0],
-                              "lugar": campos[1] if len(campos) == 3 else "", "detalle": campos[-1] if len(campos) > 1 else ""})
+            m = NIVEL.match(renglon)
+            resto = renglon[m.end() if m else 0:]
+            if "|" in resto:
+                campos = [c.strip() for c in resto.split("|", 2)]
+                titulo, lugar, detalle = campos[0], campos[1] if len(campos) == 3 else "", campos[-1]
+            else:
+                titulo, _, detalle = resto.partition(". ")
+                lugar = ""
+            if titulo and titulo.lower().rstrip(".") not in ("ninguno", "ninguna", "nada"):
+                if len(titulo) > LARGOS["titulo"]:
+                    titulo, detalle = titulo[:LARGOS["titulo"] - 1].rstrip() + "…", resto
+                lista.append({"tipo": "problema", "gravedad": (m[1] or m[2]).lower() if m else "", "titulo": titulo, "lugar": lugar,
+                              "detalle": detalle})
         if lista:
             return validar(lista)
     return []
