@@ -87,12 +87,10 @@ class Escenario1(Base):
         e.git("fetch", "-q", str(e.tmp / "datos" / "entregas" / str(prog["id"]) / "entrega.bundle"), rama + ":revisar")
         self.assertIn("buenas", e.git("show", "revisar:saludo.py"))
         # calificar y resumen final
-        self.assertEqual(len(e.panel("GET", "/resumen")["por_calificar"]), 3)
-        for x, n in ((prog, 5), (vend, 4)):
-            e.panel("POST", "/tareas/{}/calificar".format(x["id"]), estrellas=n, comentario="Prueba")
-        e.admin("calificar", tarea_id=rev["id"], estrellas=3)
+        self.assertEqual(len(e.panel("GET", "/resumen")["por_calificar"]), 1)
+        e.admin("calificar", corrida_id=cid, sirvio="si", comentario="Prueba")
         c, r = e.admin("resultados", corrida_id=cid), e.panel("GET", "/resumen")
-        self.assertEqual((c["tareas_hechas"], c["tareas_total"], c["calificacion"], c["motivo"]), (3, 3, 4.0, ""))
+        self.assertEqual((c["tareas_hechas"], c["tareas_total"], c["calificacion"], c["motivo"]), (3, 3, 5, ""))
         self.assertGreater(c["tokens"], 0)
         self.assertEqual((r["corrida"], r["por_calificar"]), (None, []))
         self.assertEqual(e.panel("GET", "/catalogo")["agentes"][0]["id"], "programador")

@@ -61,8 +61,8 @@ class Aviso(unittest.TestCase):
         with self.base.leer() as con:
             tareas = [t["id"] for t in con.execute("SELECT id FROM tareas WHERE corrida_id=? ORDER BY id", (cid,))]
         self.assertLessEqual(len(notas), len(tareas))
-        for tid, nota in zip(tareas, notas):
-            self.hacer(n.calificar, tid, nota, "", "panel")
+        for tid, nota in zip(tareas, notas):  # como quedaron en una base de antes, por tarea
+            self.sql("UPDATE tareas SET calificacion=? WHERE id=?", nota, tid)
         return cid
 
     def ofrecidas(self):

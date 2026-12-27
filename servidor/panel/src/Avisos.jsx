@@ -59,7 +59,7 @@ export default function Avisos() {
   return (
     <section><h2>Avisos en tu celular</h2>
       <p>Te avisa cuando una corrida termina o se detiene, cuando algo espera tu aprobación y cuando te sobra uso.</p>
-      <p className="tenue">El aviso solo dice qué pasó y el número de la corrida, sin su contenido.</p>
+      <p className="tenue">El aviso solo dice qué pasó, el número de la corrida y cuántas cosas hay, sin su contenido. En Android y computadora puedes aprobar o rechazar desde el mismo aviso; en iPhone, tócalo para abrirla.</p>
       {!seguro && <p>Aquí no se pueden activar: el navegador solo permite avisos en páginas con HTTPS, y este panel está abierto con HTTP.</p>}
       {seguro && !compatible && <p>Este navegador no los permite. En iPhone, primero agrega Tlacuache a la pantalla de inicio desde Compartir y ábrelo desde ahí.</p>}
       <div className="fila acciones">
@@ -69,9 +69,24 @@ export default function Avisos() {
       </div>
       {enviado && !a.error && <p role="status">Enviado. Debe llegar en unos segundos.</p>}
       <Error_ texto={a.error} />
+      {d && <Manana key={JSON.stringify(d.manana)} m={d.manana} onListo={traer} />}
       {d?.dispositivos.length > 0 && <ul className="lista">{d.dispositivos.map((x) => <li key={x.id} className="fila arriba">
         <span><b>{x.nombre}</b>{x.id === mio && ' (este)'}<br /><span className="tenue">{x.ultimo_ok ? `Último aviso: ${fecha(x.ultimo_ok)}` : 'Todavía sin avisos'}</span></span>
         <button className="suave" disabled={a.ocupado} onClick={() => quitar(x.id)}>Quitar</button></li>)}</ul>}
     </section>
+  )
+}
+
+function Manana({ m, onListo }) {
+  const [d, setD] = useState(m)
+  const { ocupado, error, correr } = useAccion()
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); correr(async () => { await api('POST', '/avisos/manana', d); await onListo() }) }}>
+      <label className="casilla"><input type="checkbox" checked={d.activo} onChange={(e) => setD({ ...d, activo: e.target.checked })} />
+        <span>Resumen de la mañana<span className="tenue">Desde las 22:00 guarda lo que puede esperar y te lo cuenta en un solo aviso. Lo urgente sí llega de noche. Si no hubo nada, no avisa.</span></span></label>
+      {d.activo && <label>A qué hora<input type="time" min="04:00" max="12:00" required value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} /></label>}
+      <Error_ texto={error} />
+      {(d.activo !== m.activo || d.hora !== m.hora) && <div className="fila"><button disabled={ocupado}>Guardar resumen</button></div>}
+    </form>
   )
 }

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api.js'
 import { ir } from './App.jsx'
-import { Aviso, Confirmar, Error_, Estado, Estrellas, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
+import { Tarjeta } from './Bandeja.jsx'
+import { Aviso, Confirmar, Error_, Estado, Sirvio, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
 
+const SIRVIO = { si: 'te sirvió', mas_o_menos: 'te sirvió más o menos', no: 'no te sirvió' }
 const nombrar = (l) => l.slice(0, 3).map((x) => x.titulo).join(', ') + (l.length > 3 ? ` y ${l.length - 3} más` : '')
 
-export function Tareas({ c, compacto, onQuitar, onCalificar }) {
+export function Tareas({ c, compacto, onQuitar }) {
   return (
     <ol className="tareas">
       {c.tareas.map((t) => (
@@ -13,13 +15,13 @@ export function Tareas({ c, compacto, onQuitar, onCalificar }) {
           <div className="fila arriba"><span className="titulo">{t.titulo}</span><Estado de={t.estado} /></div>
           {t.error && <p className="nota-estado">{t.error}</p>}
           {t.espera_a.length > 0 && <p className="tenue">Espera a: {nombrar(t.espera_a)}</p>}
-          {!compacto && <Tarea t={t} c={c} onQuitar={onQuitar} onCalificar={onCalificar} />}
+          {!compacto && <Tarea t={t} c={c} onQuitar={onQuitar} />}
         </li>))}
     </ol>
   )
 }
 
-function Tarea({ t, c, onQuitar, onCalificar }) {
+function Tarea({ t, c, onQuitar }) {
   const antes = c.estado === 'borrador' || c.estado === 'propuesta'
   return (
     <>
@@ -38,29 +40,53 @@ function Tarea({ t, c, onQuitar, onCalificar }) {
       {t.mensaje_final && <details><summary>Mensaje final del agente</summary><pre>{t.mensaje_final}</pre></details>}
       {(t.rama || t.archivos.length > 0) && <p className="tenue">{t.rama && <>Rama <code>{t.rama}</code>. </>}
         {t.archivos.length > 0 && <>Archivos en <code>entregas/{t.id}/</code>: {t.archivos.map((a) => <code key={a}>{a}</code>)}</>}</p>}
-      {(t.estado === 'terminada' || t.estado === 'fallida') && <Calificar t={t} onListo={onCalificar} />}
+      {t.calificacion && <p className="tenue">Le diste {t.calificacion} de 5.{t.comentario && ` ${t.comentario}`}</p>}
       {antes && c.tareas.length > 1 && <button className="enlace" onClick={() => onQuitar(t)}>Quitar tarea</button>}
     </>
   )
 }
 
-function Calificar({ t, onListo }) {
-  const [comentario, setComentario] = useState(t.comentario)
+function Calificar({ c, onListo }) {
+  const [comentario, setComentario] = useState(c.comentario)
   const { ocupado, error, correr } = useAccion()
-  const guardar = (estrellas) => correr(async () => { await api('POST', `/tareas/${t.id}/calificar`, { estrellas, comentario }); await onListo() })
+  const guardar = (sirvio) => correr(async () => { await api('POST', `/corridas/${c.id}/calificar`, { sirvio, comentario }); await onListo() })
+  const contestada = c.sirvio && c.sirvio !== 'saltar'
   return (
-    <div className="calificar">
-      <span>{t.calificacion ? `Le diste ${t.calificacion} de 5` : '¿Qué tal quedó?'}</span>
-      <Estrellas valor={t.calificacion} disabled={ocupado} onElegir={guardar} />
-      {t.calificacion && <div className="fila"><input aria-label="Comentario" placeholder="Comentario (opcional)" maxLength="2000" value={comentario} onChange={(e) => setComentario(e.target.value)} />
-        <button className="suave" disabled={ocupado || comentario === t.comentario} onClick={() => guardar(t.calificacion)}>Guardar</button></div>}
+    <section className="tarjeta calificar">
+      <h2>¿Te sirvió?</h2>
+      <Sirvio valor={c.sirvio} disabled={ocupado} onElegir={guardar} />
+      {!c.sirvio && c.calificacion && <p className="tenue">Antes le diste {numero(c.calificacion)} de 5 en promedio.</p>}
+      {contestada && <div className="fila"><input aria-label="Comentario" placeholder="Por qué (opcional)" maxLength="2000" value={comentario} onChange={(e) => setComentario(e.target.value)} />
+        <button className="suave" disabled={ocupado || comentario === c.comentario} onClick={() => guardar(c.sirvio)}>Guardar</button></div>}
       <Error_ texto={error} />
-    </div>
+    </section>
+  )
+}
+
+const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+
+function Semanal({ c, modo, onListo }) {
+  const [d, setD] = useState(c.repeticion || { dias: [], hora: '09:00' })
+  const { ocupado, error, correr } = useAccion()
+  const guardar = (dias) => correr(async () => { const n = await api('POST', `/corridas/${c.id}/repeticion`, { dias, hora: d.hora }); setD(n.repeticion || { ...d, dias: [] }); onListo(n) })
+  const igual = JSON.stringify([c.repeticion?.dias || [], c.repeticion?.hora]) === JSON.stringify([d.dias, d.dias.length ? d.hora : undefined])
+  return (
+    <details open={Boolean(c.repeticion)}><summary>{c.repeticion ? `Se repite: ${c.repeticion.dias.map((x) => DIAS[x]).join(', ')} a las ${c.repeticion.hora}` : 'Repetir cada semana'}</summary>
+      <p className="tenue">Ese día, si te sobra uso, deja lista la propuesta y te avisa. No empieza hasta que la apruebes.</p>
+      {modo === 'manual' && <p className="nota-estado">Estás en modo Manual: no propone nada hasta que actives Aviso en Ajustes.</p>}
+      {c.repeticion?.motivo && <p className="nota-estado">La última vez no se propuso: {c.repeticion.motivo}</p>}
+      <div className="dias" role="group" aria-label="Días">{DIAS.map((n, i) => <button key={n} type="button" aria-pressed={d.dias.includes(i)} className={d.dias.includes(i) ? 'principal' : 'suave'}
+        onClick={() => setD({ ...d, dias: d.dias.includes(i) ? d.dias.filter((x) => x !== i) : [...d.dias, i].sort() })}>{n}</button>)}</div>
+      <label>Desde las<input type="time" required value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} /></label>
+      <Error_ texto={error} />
+      <div className="fila acciones"><button disabled={ocupado || igual} onClick={() => guardar(d.dias)}>Guardar</button>
+        {c.repeticion && <button className="suave" disabled={ocupado} onClick={() => guardar([])}>Dejar de repetir</button>}</div>
+    </details>
   )
 }
 
 /** Qué va a pasar al aprobar o reanudar: arrancar, entrar a la fila o esperar a que se reinicie la ventana. */
-function Turno({ c, r }) {
+export function Turno({ c, r }) {
   if (!r) return null
   const delante = [r.corrida, ...r.fila].filter((x) => x && x.id !== c.id && ['aprobada', 'corriendo'].includes(x.estado))
   const cinco = r.uso?.cinco_horas
@@ -86,6 +112,7 @@ export function Detalle({ id, recargar, parado, r }) {
   if (!c) return fallo ? <Aviso tipo="error" titulo="No se pudo abrir la corrida" accion={<a className="boton" href="#/historial">Ir al historial</a>}>{fallo}</Aviso> : <p className="tenue">Cargando…</p>
 
   const hacer = async (ruta, cuerpo) => { await api('POST', `/corridas/${c.id}${ruta}`, cuerpo); await Promise.all([cargar(), recargar()]) }
+  const refrescar = () => Promise.all([cargar(), recargar()])
   const antes = c.estado === 'borrador' || c.estado === 'propuesta'
   const viva = c.estado === 'aprobada' || c.estado === 'corriendo'
   const cerrando = !viva && c.tareas.some((t) => t.estado === 'corriendo')
@@ -96,6 +123,7 @@ export function Detalle({ id, recargar, parado, r }) {
       <div className="fila arriba"><h1>Corrida #{c.id}</h1><Estado de={c.en_fila ? 'en_fila' : c.estado} rechazada={c.rechazada} /></div>
       {fallo && <Aviso tipo="error" titulo="Los datos pueden estar viejos">{fallo}</Aviso>}
       <p className="texto grande">{c.objetivo}</p>
+      {c.arregla && <p className="tenue">Arregla algo que se encontró en la corrida <a href={`#/corrida/${c.arregla.corrida_id}`}>#{c.arregla.corrida_id}</a>.</p>}
       {c.motivo && <p className="nota-estado">{c.motivo}</p>}
       {cerrando && <Aviso tipo="info" titulo="Cerrando la tarea">El vigilante guarda la sesión antes de terminar. Puede tardar un minuto.</Aviso>}
       <div className="fila acciones">
@@ -111,9 +139,10 @@ export function Detalle({ id, recargar, parado, r }) {
       <Error_ texto={accion.error} />
       <div className="columnas">
         <section>
+          {['terminada', 'fallida'].includes(c.estado) && <Calificar c={c} onListo={refrescar} />}
+          {c.hallazgos.length > 0 && <><h2>Lo que entregaron</h2><ul className="lista separada">{c.hallazgos.map((h) => <Tarjeta key={h.id} h={h} r={r} conCorrida={false} alCambiar={refrescar} />)}</ul></>}
           <h2>Tareas</h2>
-          <Tareas c={c} onCalificar={async () => { await cargar(); await recargar() }}
-            onQuitar={(t) => accion.correr(async () => { setC(await api('DELETE', `/corridas/${c.id}/tareas/${t.id}`)) })} />
+          <Tareas c={c} onQuitar={(t) => accion.correr(async () => { setC(await api('DELETE', `/corridas/${c.id}/tareas/${t.id}`)) })} />
           {antes && <AgregarTarea c={c} onListo={setC} />}
         </section>
         <div>
@@ -130,6 +159,7 @@ export function Detalle({ id, recargar, parado, r }) {
               {c.terminada && <><dt>Terminó</dt><dd>{fecha(c.terminada)}{c.iniciada && `, duró ${duracion(c.terminada - c.iniciada)}`}</dd></>}
               {c.iniciada && <><dt>Uso semanal aproximado</dt><dd>{numero(c.consumo_semanal)} puntos. Incluye lo que tú usaste al mismo tiempo.</dd></>}
             </dl>
+            {!c.rechazada && c.estado !== 'borrador' && r && <Semanal c={c} modo={r.modo} onListo={setC} />}
           </section>
           {c.pedidos.length > 0 && <section><h2>Pedidos de permiso</h2><ul className="lista">{c.pedidos.map((p) => (
             <li key={p.id} className="nota"><b>{p.agente}</b> · {p.estado}<p className="texto">{p.texto}</p>{p.respuesta && <p className="tenue">Respondiste: {p.respuesta}</p>}</li>))}</ul></section>}
@@ -197,7 +227,7 @@ export function Historial() {
       <ul className="lista">{lista?.map((c) => (
         <li key={c.id} className="renglon"><a href={`#/corrida/${c.id}`}>
           <span className="fila arriba"><span className="titulo">{c.objetivo}</span><Estado de={c.estado} rechazada={c.rechazada} /></span>
-          <span className="tenue">#{c.id} · {c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · calificación ${numero(c.calificacion)}` : ''}</span>
+          <span className="tenue">#{c.id} · {c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · ${SIRVIO[c.sirvio] || `calificación ${numero(c.calificacion)}`}` : ''}</span>
         </a></li>))}</ul>
       {ocupado && <p className="tenue">Cargando…</p>}
       {lista?.length > 0 && mas && !ocupado && <button className="suave" onClick={() => traer(lista)}>Ver más</button>}

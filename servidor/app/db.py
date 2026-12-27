@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS corridas(
     ('borrador','propuesta','aprobada','corriendo','pausada','detenida','terminada','fallida')),
   config TEXT NOT NULL, origen TEXT NOT NULL, repetida_de INTEGER, motivo TEXT NOT NULL DEFAULT '',
   creada INTEGER NOT NULL, aprobada INTEGER, activada INTEGER,
-  iniciada INTEGER, terminada INTEGER);
+  iniciada INTEGER, terminada INTEGER, sirvio TEXT, comentario TEXT);
 CREATE TABLE IF NOT EXISTS tareas(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL REFERENCES corridas(id),
   orden INTEGER NOT NULL, agente TEXT NOT NULL, titulo TEXT NOT NULL, encargo TEXT NOT NULL DEFAULT '',
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS tareas(
   tokens INTEGER NOT NULL DEFAULT 0, turnos INTEGER NOT NULL DEFAULT 0, minutos REAL NOT NULL DEFAULT 0,
   entrega TEXT, resultado TEXT, rama TEXT, archivos TEXT NOT NULL DEFAULT '[]', error TEXT,
   calificacion INTEGER CHECK(calificacion BETWEEN 1 AND 5), comentario TEXT NOT NULL DEFAULT '',
-  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER, memoria TEXT, commit_base TEXT);
+  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER, memoria TEXT, commit_base TEXT, hallazgos TEXT);
 CREATE INDEX IF NOT EXISTS tareas_corrida ON tareas(corrida_id, orden);
 CREATE TABLE IF NOT EXISTS notas(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
@@ -63,9 +63,26 @@ CREATE TABLE IF NOT EXISTS sesiones(
 CREATE TABLE IF NOT EXISTS dispositivos(
   id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
   nombre TEXT NOT NULL, creado INTEGER NOT NULL, ultimo_ok INTEGER, fallos INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS hallazgos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL, agente TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK(tipo IN ('problema','idea','publicacion','cambio','resultado')),
+  titulo TEXT NOT NULL, detalle TEXT NOT NULL DEFAULT '', gravedad TEXT NOT NULL DEFAULT '', lugar TEXT NOT NULL DEFAULT '',
+  medio TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL DEFAULT '', repo TEXT,
+  estado TEXT NOT NULL DEFAULT 'nuevo' CHECK(estado IN
+    ('nuevo','usado','descartado','arreglando','por_programar','programado')),
+  nota TEXT NOT NULL DEFAULT '', corrida_arreglo INTEGER, creado INTEGER NOT NULL, resuelto INTEGER);
+CREATE INDEX IF NOT EXISTS hallazgos_estado ON hallazgos(estado, id);
+CREATE INDEX IF NOT EXISTS hallazgos_corrida ON hallazgos(corrida_id);
+CREATE TABLE IF NOT EXISTS lecturas(
+  momento INTEGER PRIMARY KEY, semanal REAL NOT NULL, cinco REAL NOT NULL, reinicia REAL, reinicia_cinco REAL,
+  corriendo INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS repeticiones(
+  corrida_id INTEGER PRIMARY KEY REFERENCES corridas(id), dias TEXT NOT NULL, hora TEXT NOT NULL, ultima TEXT,
+  motivo TEXT NOT NULL DEFAULT '', creada INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, creado INTEGER NOT NULL);
 """
 
+COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos"), "corridas": ("sirvio", "comentario")}
 LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,
                      "max_minutos": 45, "tope_notas": 20}
 
@@ -82,10 +99,11 @@ class Base:
         try:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(ESQUEMA)
-            hay = {f["name"] for f in con.execute("PRAGMA table_info(tareas)")}
-            for columna in ("despues_de", "memoria", "commit_base"):  # una base anterior se actualiza sola
-                if columna not in hay:
-                    con.execute(f"ALTER TABLE tareas ADD COLUMN {columna} TEXT")
+            for tabla, columnas in COLUMNAS.items():  # una base anterior se actualiza sola
+                hay = {f["name"] for f in con.execute(f"PRAGMA table_info({tabla})")}
+                for columna in columnas:
+                    if columna not in hay:
+                        con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} TEXT")
         finally:
             con.close()
         with self.escribir() as con:

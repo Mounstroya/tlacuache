@@ -5,6 +5,7 @@ MAXIMO = 2500
 CORRIDAS = 5
 # Largo de cada texto en la corrida más reciente y en las demás. Si ni así cabe, se quitan las corridas más viejas.
 RECORTES = ((240, 240), (240, 120), (240, 60), (120, 60))
+SIRVIO = {"si": "le sirvió", "mas_o_menos": "le sirvió más o menos", "no": "no le sirvió"}
 SECCIONES = ("RESULTADO", "CAMBIOS", "PREGUNTAS")
 ENCABEZADO = re.compile(r"^[ \t#*>_]*([A-ZÁÉÍÓÚ]{4,})[ \t*_]*(?:\([^)\n]*\)[ \t*_]*)?(?::[ \t*_]*|$)", re.M)
 
@@ -59,6 +60,10 @@ def _corrida(con, c, repo, fecha, ancho):
     lineas = [f"## Corrida #{c['id']} · {cuando} · {c['estado']}", f"Objetivo: {limpiar(c['objetivo'], ancho)}"]
     if c["motivo"]:
         lineas.append(f"Motivo: {limpiar(c['motivo'], ancho)}")
+    if c["sirvio"] in SIRVIO:
+        lineas.append(f"La persona dijo que {SIRVIO[c['sirvio']]}")
+    if c["comentario"]:
+        lineas.append(f"Comentario de la persona: {limpiar(c['comentario'], ancho)}")
     for t in _tareas(con, c, repo):
         lineas.append(f"- {limpiar(t['titulo'], ancho)} · {t['estado']}"
                       + (f" · quedó en la rama {limpiar(t['rama'], 60)}" if t["rama"] else "")
@@ -95,7 +100,7 @@ def armar(con, tarea, perfil, fecha, commit=None):
     # Lo que la persona aprobó ahora ya no está rechazado, y lo que pidió repetir no es trabajo de más.
     rechazadas = [c for c in ultimas("c.aprobada IS NULL AND c.estado='detenida'") if c["objetivo"] != esta["objetivo"]]
     aviso = ""
-    if esta["repetida_de"]:
+    if esta["repetida_de"] and esta["origen"] != "repeticion":  # la semanal sí debe saber qué se hizo la vez pasada
         cerradas = [c for c in cerradas if c["objetivo"] != esta["objetivo"]]
         aviso = f"La persona pidió repetir la corrida {esta['repetida_de']}: haz este trabajo aunque ya se haya hecho antes.\n\n"
 

@@ -414,10 +414,10 @@ def test_puntos_24_y_26_la_memoria_llega_se_guarda_y_dice_si_no_hubo_cambios(m):
     assert "Reescribir" in t["memoria"] and "Motivo: No hace falta" in t["memoria"]
     assert estado(m, cid)["tareas"][0]["memoria"] == t["memoria"]
     m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="RESULTADO: listo\nCAMBIOS: uno", commit_base="a" * 40)
-    m.panel("POST", f"/tareas/{t['id']}/calificar", estrellas=5, comentario="Bien")
+    m.panel("POST", f"/corridas/{cid}/calificar", sirvio="si", comentario="Bien")
     otra, t = sigue("a" * 40)
     assert t and f"sin cambios desde la corrida {cid}." in t["memoria"]  # avisa, pero no bloquea
-    assert "calificación 5 de 5" in t["memoria"] and "CAMBIOS: uno" in t["memoria"] and len(t["memoria"]) <= 2500
+    assert "La persona dijo que le sirvió" in t["memoria"] and "Comentario de la persona: Bien" in t["memoria"] and "CAMBIOS: uno" in t["memoria"] and len(t["memoria"]) <= 2500
     assert t["memoria"].index(f"#{cid}") < t["memoria"].index(f"#{rechazada}")
     assert m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="x", commit_base="/ruta rara")["estado"] == "terminada"
     _, t = sigue("b" * 40)

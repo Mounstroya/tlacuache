@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { api } from './api.js'
-import { Aviso, Confirmar, Estado, Error_, Estrellas, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
+import { Aviso, Confirmar, Estado, Error_, Sirvio, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
 import { Tareas } from './Corridas.jsx'
 import { Diferencias } from './Ajustes.jsx'
+import { Tarjeta } from './Bandeja.jsx'
+import Pedir from './Pedir.jsx'
 
+const ORIGEN = { admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' }
 const TIPOS = { limites: 'límites', repo: 'repo permitido' }
 
 export default function Inicio({ r, recargar }) {
@@ -20,12 +23,18 @@ export default function Inicio({ r, recargar }) {
       {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} />}
       <div className="columnas">
         <div>
+          <Pedir recargar={recargar} />
           {hay && <PorDecidir r={r} recargar={recargar} />}
+          {r.bandeja.total > 0 && <section>
+            <h2>Resultados por ver</h2>
+            <ul className="lista">{r.bandeja.lista.slice(0, 3).map((h) => <Tarjeta key={h.id} h={h} r={r} alCambiar={recargar} />)}</ul>
+            {r.bandeja.total > 3 && <p><a className="boton suave" href="#/bandeja">Ver las {r.bandeja.total}</a></p>}
+          </section>}
           <section>
             <h2>Corrida actual</h2>
             {r.corrida ? <Actual c={r.corrida} /> :
               <Vacio titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
-                Crea una o repite una anterior. No arranca hasta que la apruebes.</Vacio>}
+                Pídela arriba con tus palabras o créala a mano. No arranca hasta que la apruebes.</Vacio>}
           </section>
           {r.fila.length > 0 && <section>
             <h2>En la fila</h2>
@@ -33,11 +42,7 @@ export default function Inicio({ r, recargar }) {
             <ol className="lista">{r.fila.map((c) => <li key={c.id} className="tarjeta"><div className="fila arriba">
               <a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de="en_fila" /></div></li>)}</ol>
           </section>}
-          {r.por_calificar.length > 0 && <section>
-            <h2>Por calificar</h2>
-            <p className="tenue">Tus calificaciones ponen primero lo que mejor te funciona.</p>
-            <ul className="lista">{r.por_calificar.map((t) => <PorCalificar key={t.id} t={t} recargar={recargar} />)}</ul>
-          </section>}
+          {r.por_calificar.length > 0 && <PorCalificar lista={r.por_calificar} recargar={recargar} />}
         </div>
         <Uso r={r} />
       </div>
@@ -64,7 +69,7 @@ function Sobrante({ s, ahora }) {
           ? 'Puedes aprovecharlo con:' : <>Puedes aprovecharlo: <a href="#/nueva">crea una corrida</a>.</>}</p>
         {s.corridas.length > 0 && <ul>{s.corridas.map((c) => <li key={c.id}>
           <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo)}</a>{' '}
-          <span className="tenue">{c.accion === 'aprobar' ? 'por aprobar' : `para repetir · calificación ${numero(c.calificacion)}`}</span></li>)}</ul>}
+          <span className="tenue">{c.accion === 'aprobar' ? 'por aprobar' : `para repetir: te sirvió`}</span></li>)}</ul>}
         <p>Nada arranca sin que lo apruebes.</p>
       </div>
       <button onClick={ocultar}>Ahora no</button>
@@ -87,6 +92,7 @@ function Uso({ r }) {
       <Medidor nombre="Ventana de 5 horas" v={uso.cinco_horas} tope={lim.tope_cinco_horas} nota={`No empiezan otra tarea desde ${numero(lim.tope_cinco_horas - r.margen_arranque)}% y paran en ${numero(lim.tope_cinco_horas)}%`} ahora={r.ahora} />
       <p className={problema ? 'error' : 'tenue'}>{uso.leido_en ? `Leído hace ${duracion(edad)}` : 'Sin hora de lectura'}{uso.plan ? ` · ${uso.plan}` : ''}. {problema}</p>
       {r.vigilante.conectado && <p className="tenue">Vigilante conectado{r.vigilante.estado ? ` · ${r.vigilante.estado}` : ''}.</p>}
+      <p><a href="#/uso">Ver gráficas y pronóstico</a></p>
       {uso.uso_extra && <p className="error">El uso extra está encendido y podría generar cobros. No se iniciará nada.</p>}
     </section>
   )
@@ -133,7 +139,7 @@ function PorDecidir({ r, recargar }) {
         {r.propuestas.map((c) => (
           <li key={`c${c.id}`} className="tarjeta">
             <div className="fila arriba"><a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de={c.estado} /></div>
-            <p className="tenue">{c.tareas_total} {c.tareas_total === 1 ? 'tarea' : 'tareas'} · reserva {c.config.topes.reserva_semanal}% · {c.origen === 'admin' ? 'propuesta por Claude' : 'creada por ti'}</p>
+            <p className="tenue">{c.tareas_total} {c.tareas_total === 1 ? 'tarea' : 'tareas'} · reserva {c.config.topes.reserva_semanal}% · {ORIGEN[c.origen] || 'creada por ti'}</p>
             <a className="boton principal" href={`#/corrida/${c.id}`}>Revisar y decidir</a>
           </li>))}
         {r.pedidos.map((p) => (
@@ -167,14 +173,22 @@ function PorDecidir({ r, recargar }) {
   )
 }
 
-function PorCalificar({ t, recargar }) {
+function PorCalificar({ lista, recargar }) {
   const { error, correr, ocupado } = useAccion()
+  const mandar = (ruta, cuerpo) => correr(async () => { await api('POST', ruta, cuerpo); await recargar() })
   return (
-    <li className="tarjeta">
-      <a className="titulo" href={`#/corrida/${t.corrida_id}`}>{t.titulo}</a>
-      <p className="tenue">{t.objetivo}</p>
-      <Estrellas disabled={ocupado} onElegir={(estrellas) => correr(async () => { await api('POST', `/tareas/${t.id}/calificar`, { estrellas }); await recargar() })} />
+    <section>
+      <div className="fila"><h2>¿Te sirvió?</h2>
+        {lista.length > 1 && <button className="enlace neutro" disabled={ocupado} onClick={() => mandar('/calificar/saltar')}>Saltar todas</button>}</div>
+      <p className="tenue">Así aprende qué te conviene. Si no contestas, se quitan solas a los 3 días y no cuentan.</p>
       <Error_ texto={error} />
-    </li>
+      <ul className="lista">{lista.slice(0, 3).map((c) => (
+        <li key={c.id} className="tarjeta">
+          <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo)}</a>
+          <Sirvio disabled={ocupado} onElegir={(sirvio) => mandar(`/corridas/${c.id}/calificar`, { sirvio })}>
+            <button className="suave" disabled={ocupado} onClick={() => mandar(`/corridas/${c.id}/calificar`, { sirvio: 'saltar' })}>Saltar</button></Sirvio>
+        </li>))}</ul>
+      {lista.length > 3 && <p className="tenue">Y {lista.length - 3} más.</p>}
+    </section>
   )
 }

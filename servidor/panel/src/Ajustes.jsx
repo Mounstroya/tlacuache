@@ -46,6 +46,7 @@ export default function Ajustes({ r, recargar, onSalir }) {
           <Avisos />
           <Limites key={JSON.stringify(cat.limites)} limites={cat.limites} topes={r.topes} guardar={guardar} />
           <Modo modo={cat.modo} permitido={r.topes.automatico_permitido} guardar={guardar} />
+          <Repeticiones />
           <Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} />
         </div>
         <div>
@@ -106,6 +107,22 @@ function Modo({ modo, permitido, guardar }) {
         {modo !== 'aviso' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'aviso' })}>Activar Aviso</button>}
         {modo !== 'automatico' && permitido && <button className="suave" disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'automatico' })}>Activar Automático</button>}
       </div>
+    </section>
+  )
+}
+
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
+
+function Repeticiones() {
+  const [lista, setLista] = useState(null)
+  const a = useAccion()
+  useEffect(() => { a.correr(async () => setLista(await api('GET', '/repeticiones'))) }, [])
+  return (
+    <section><h2>Se repiten cada semana</h2>
+      <Error_ texto={a.error} />
+      {lista?.length === 0 && <p className="tenue">Ninguna. Se activa dentro de una corrida, en «Repetir cada semana».</p>}
+      <ul className="lista">{lista?.map((x) => <li key={x.corrida_id}><a className="titulo" href={`#/corrida/${x.corrida_id}`}>{x.objetivo}</a>
+        <p className="tenue">{x.dias.map((d) => DIAS[d]).join(', ')}, desde las {x.hora}</p>{x.motivo && <p className="nota-estado">{x.motivo}</p>}</li>)}</ul>
     </section>
   )
 }

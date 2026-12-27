@@ -4,6 +4,8 @@ import { Aviso, Confirmar, Error_, ponerZona, useAccion } from './util.jsx'
 import Inicio from './Inicio.jsx'
 import Nueva from './Nueva.jsx'
 import { Detalle, Historial } from './Corridas.jsx'
+import Bandeja from './Bandeja.jsx'
+import Uso from './Uso.jsx'
 import Ajustes from './Ajustes.jsx'
 
 const leerRuta = () => location.hash.replace(/^#\/?/, '').split('/')
@@ -73,9 +75,9 @@ function Panel({ onSalir }) {
   }, [cargar])
 
   const parado = r?.paro.activo
-  const pestana = ['nueva', 'historial', 'corrida', 'ajustes'].includes(ruta[0]) ? ruta[0] : 'inicio'
+  const pestana = ['nueva', 'bandeja', 'uso', 'historial', 'corrida', 'ajustes'].includes(ruta[0]) ? ruta[0] : 'inicio'
   const pendientes = r ? r.propuestas.length + r.pedidos.length + r.cambios.length : 0
-  const enlaces = [['inicio', 'Inicio', ''], ['nueva', 'Nueva', 'nueva'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
+  const enlaces = [['inicio', 'Inicio', ''], ['bandeja', 'Bandeja', 'bandeja'], ['uso', 'Uso', 'uso'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
 
   return (
     <div className="marco">
@@ -85,6 +87,7 @@ function Panel({ onSalir }) {
           {enlaces.map(([id, nombre, destino]) => (
             <a key={id} href={`#/${destino}`} aria-current={pestana === id || (id === 'historial' && pestana === 'corrida') ? 'page' : undefined}>
               {nombre}{id === 'inicio' && pendientes > 0 && <span className="cuenta" aria-label={`${pendientes} por decidir`}>{pendientes}</span>}
+              {id === 'bandeja' && r?.bandeja.total > 0 && <span className="cuenta" aria-label={`${r.bandeja.total} nuevas`}>{r.bandeja.total}</span>}
             </a>
           ))}
         </nav>
@@ -99,6 +102,8 @@ function Panel({ onSalir }) {
         {parado && <Aviso tipo="stop" titulo="STOP puesto: no se inicia nada" accion={<button onClick={() => setQuitando(true)}>Quitar STOP</button>}>
           {r.paro.motivo || 'Lo que corría se está cerrando y se podrá reanudar.'}</Aviso>}
         {r && pestana === 'inicio' && <Inicio r={r} recargar={cargar} />}
+        {r && pestana === 'bandeja' && <Bandeja r={r} recargar={cargar} />}
+        {pestana === 'uso' && <Uso />}
         {pestana === 'nueva' && <Nueva recargar={cargar} />}
         {pestana === 'historial' && <Historial />}
         {pestana === 'corrida' && <Detalle id={ruta[1]} key={ruta[1]} recargar={cargar} parado={parado} r={r} />}

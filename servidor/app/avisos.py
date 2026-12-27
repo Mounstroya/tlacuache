@@ -1,8 +1,8 @@
 """Avisos al celular con Web Push: sin cuentas ni servicios contratados, solo el estándar del navegador.
 
 El mensaje pasa por el servicio de push del navegador (Google, Apple, Mozilla o Microsoft) y va cifrado para el
-dispositivo (RFC 8291). Aun así solo lleva el tipo de aviso y el número de corrida: nunca objetivos, textos de los
-agentes ni motivos."""
+dispositivo (RFC 8291). Aun así solo lleva el tipo de aviso, el número de corrida y cuántas cosas hay: nunca objetivos,
+textos de los agentes ni motivos."""
 import asyncio
 import base64
 import json
@@ -12,7 +12,9 @@ import re
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import jwt
 from cryptography.hazmat.primitives import hashes, serialization
@@ -20,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import negocio as n
+from . import acciones, hallazgos, negocio as n
 from .db import ahora, ajuste, guardar_ajuste
 
 log = logging.getLogger(__name__)
@@ -29,6 +31,8 @@ MAX_DISPOSITIVOS = 10
 MAX_FALLOS = 10
 SIN_VIGILANTE = 600         # segundos sin latidos, con una corrida activa, para avisar que se atoró
 MAX_POR_VUELTA = 5          # más que eso se junta en un solo aviso
+NOCHE = "22:00"              # con el resumen de la mañana, desde esta hora se guarda lo que puede esperar
+ESPERAN = ("corrida_terminada", "corrida_creada")
 DURA = 24 * 3600            # cuánto guarda el aviso el servicio de push si el celular está apagado
 # Solo servicios de push conocidos: así el servidor no hace peticiones a donde diga un tercero.
 SERVICIOS = re.compile(r"(fcm\.googleapis\.com|jmt17\.google\.com|([a-z0-9-]+\.)+push\.services\.mozilla\.com|"
@@ -101,8 +105,19 @@ def _enviar(llave, contacto, disp, aviso):
 
 # ---------------------------------------------------------------- dispositivos
 def estado(con):
-    return {"clave": b64(_punto(_llave(con).public_key())), "dispositivos": [dict(d) for d in con.execute(
+    return {"clave": b64(_punto(_llave(con).public_key())), "manana": manana(con), "dispositivos": [dict(d) for d in con.execute(
         "SELECT id, nombre, creado, ultimo_ok, fallos FROM dispositivos ORDER BY id")]}
+
+
+def manana(con):
+    return ajuste(con, "manana") or {"activo": True, "hora": "08:00"}
+
+
+def guardar_manana(con, activo, hora):
+    if not re.fullmatch(r"(0[4-9]|1[01]):[0-5]\d|12:00", hora):
+        raise n.ErrorNegocio("La hora del resumen va entre 04:00 y 12:00.", 422)
+    guardar_ajuste(con, "manana", {"activo": activo, "hora": hora})
+    return manana(con)
 
 
 def suscribir(con, endpoint, p256dh, auth, nombre=""):
@@ -155,8 +170,8 @@ def mandar(base, cfg, avisos, solo=None):
 
 
 # ---------------------------------------------------------------- qué se avisa
-def _aviso(titulo, texto, ruta="", marca=None):
-    return {"titulo": titulo, "texto": texto, "ruta": ruta, "marca": marca or titulo}
+def _aviso(titulo, texto, ruta="", marca=None, **mas):
+    return {"titulo": titulo, "texto": texto, "ruta": ruta, "marca": marca or titulo, **mas}
 
 
 def _de_evento(e):
@@ -167,7 +182,7 @@ def _de_evento(e):
     if e["tipo"] == "corrida_fallida":
         return _aviso(f"La corrida {c} se detuvo", "Abre Tlacuache para ver qué pasó.", ruta, ruta)
     if e["tipo"] == "corrida_creada" and e["actor"] != "panel" and e["texto"] == "Corrida propuesta":
-        return _aviso(f"Corrida {c} por aprobar", "No empieza hasta que la apruebes.", ruta, ruta)
+        return _aviso(f"Corrida {c} por aprobar", "No empieza hasta que la apruebes.", ruta, ruta, decidir=c)
     if e["tipo"] == "pedido":
         return _aviso("Un agente necesita tu respuesta", f"Es sobre la corrida {c}.", "", f"pedido-{e['id']}")
     if e["tipo"] == "stop" and e["actor"] != "panel":
@@ -175,16 +190,44 @@ def _de_evento(e):
     return None
 
 
+def _cuantos(n_, uno, varios):
+    return f"{n_} {uno if n_ == 1 else varios}" if n_ else None
+
+
+def _resumen(con, desde):
+    """Lo de la noche en un aviso, solo con cantidades. None si no hay nada que contar."""
+    def eventos(tipo):
+        return con.execute("SELECT COUNT(DISTINCT corrida_id) FROM eventos WHERE tipo=? AND creado>?", (tipo, desde)).fetchone()[0]
+    por_aprobar = con.execute("SELECT COUNT(*) FROM corridas WHERE estado='propuesta'").fetchone()[0]
+    pedidos = con.execute("SELECT COUNT(*) FROM pedidos WHERE estado='pendiente'").fetchone()[0]
+    novedades = [_cuantos(eventos("corrida_terminada"), "corrida terminó", "corridas terminaron"),
+                 _cuantos(eventos("corrida_fallida"), "se detuvo", "se detuvieron"),
+                 _cuantos(hallazgos.contar(con, desde), "resultado por ver", "resultados por ver"),
+                 _cuantos(por_aprobar, "corrida por aprobar", "corridas por aprobar"),
+                 _cuantos(pedidos, "agente espera tu respuesta", "agentes esperan tu respuesta")]
+    partes = [x for x in novedades if x]
+    return _aviso("Buenos días", ", ".join(partes) + ".", "", "manana") if partes else None
+
+
 def pendientes(con, cfg):
     """Lo nuevo desde la última vuelta. Guarda hasta dónde llegó antes de enviar: nunca avisa dos veces lo mismo."""
     antes = ajuste(con, "avisos") or {}
     hoy = {"evento": con.execute("SELECT COALESCE(MAX(id),0) FROM eventos").fetchone()[0],
            "cambio": con.execute("SELECT COALESCE(MAX(id),0) FROM cambios").fetchone()[0],
-           "sobrante": antes.get("sobrante", 0), "atorada": antes.get("atorada")}
-    lista = []
+           "sobrante": antes.get("sobrante", 0), "atorada": antes.get("atorada"),
+           "resumen": antes.get("resumen"), "resumen_en": antes.get("resumen_en")}
+    lista, man = [], manana(con)
+    local = datetime.fromtimestamp(ahora(), ZoneInfo(cfg.zona_horaria))
+    noche = man["activo"] and n.en_horario(cfg, {"desde": NOCHE, "hasta": man["hora"]}, ahora())
+    if not noche and hoy["resumen"] != local.date().isoformat():
+        # La primera vez solo se anota: lo de antes de activarlo no se cuenta.
+        if man["activo"] and antes.get("resumen"):
+            lista.append(_resumen(con, antes.get("resumen_en") or ahora() - DURA))
+        hoy["resumen"], hoy["resumen_en"] = local.date().isoformat(), ahora()
     if antes:
         for e in con.execute("SELECT * FROM eventos WHERE id>? ORDER BY id", (antes["evento"],)):
-            lista.append(_de_evento(e))
+            if not (noche and e["tipo"] in ESPERAN):
+                lista.append(_de_evento(e))
         if con.execute("SELECT 1 FROM cambios WHERE id>? AND estado='espera_panel'", (antes["cambio"],)).fetchone():
             lista.append(_aviso("Un cambio espera tu contraseña", "Se pidió desde Claude y afloja una protección."))
     activa = con.execute(f"SELECT id, activada FROM corridas WHERE {n.ACTIVA}").fetchone()
@@ -196,7 +239,7 @@ def pendientes(con, cfg):
         lista.append(_aviso("El vigilante no responde", f"La corrida {activa['id']} no avanza. Revisa el equipo donde corre.",
                             f"corrida/{activa['id']}"))
     s = n.sobrante(con, cfg)
-    if s and abs(s["reinicia"] - hoy["sobrante"]) > 3600:   # una vez por semana; la hora del reinicio varía segundos
+    if s and not noche and abs(s["reinicia"] - hoy["sobrante"]) > 3600:   # una vez por semana; la hora del reinicio varía segundos
         hoy["sobrante"] = s["reinicia"]
         lista.append(_aviso("Te sobra uso esta semana", "Abre Tlacuache para elegir en qué aprovecharlo."))
     if hoy != antes:
@@ -209,6 +252,7 @@ def pendientes(con, cfg):
 
 def revisar(base, cfg):
     with base.escribir() as con:
+        acciones.proponer_repeticiones(con, cfg)
         lista = pendientes(con, cfg)
         hay = con.execute("SELECT 1 FROM dispositivos").fetchone()
     return mandar(base, cfg, lista) if lista and hay else 0

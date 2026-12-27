@@ -45,7 +45,7 @@ Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Puedes
 2. La apruebas en el panel.
 3. El vigilante lee tu uso. Si hay margen, pide una tarea y la ejecuta.
 4. Al llegar a un tope, detiene la tarea y guarda la sesión.
-5. Revisas las entregas y las calificas. Nada se publica ni se integra solo.
+5. Revisas cada resultado en una tarjeta: lo usas, lo mandas arreglar o lo descartas. Nada se publica ni se integra solo.
 
 ## Protecciones y sus límites
 ![Reserva, STOP, aislamiento y aprobación](docs/protecciones.png)
@@ -97,7 +97,7 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 2. Escribe `/tlacuache encender` y elige solo **Vendedor** al 100%, sin repo.
 3. Usa de encargo el de [01_tres_publicaciones.json](agentes/tareas_ejemplo/01_tres_publicaciones.json), que trata de un producto ficticio.
 4. Revisa la propuesta y apruébala en el panel. Quédate presente en tus primeras corridas; el modo Automático viene apagado.
-5. Compara la entrega con la lista `comprobar` de ese archivo y califícala.
+5. Compara la entrega con la lista `comprobar` de ese archivo y contesta si te sirvió.
 6. Prueba `/tlacuache apagar` y confirma que se detiene. Para volver a encender, quita el STOP en el panel.
 
 ## Pruebas

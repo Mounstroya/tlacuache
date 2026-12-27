@@ -6,7 +6,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
-from . import cambios, negocio as n
+from . import acciones, cambios, hallazgos, negocio as n
 from .seguridad import bearer, iguales
 
 
@@ -127,11 +127,30 @@ def crear_admin(base, cfg):
             return n.historial(con, limite)
 
     @s.tool()
-    def calificar(tarea_id: int, estrellas: int, comentario: str = "") -> str:
-        """Guarda la calificación (1 a 5) que dio la persona. No califiques por tu cuenta."""
+    def calificar(corrida_id: int, sirvio: Literal["si", "mas_o_menos", "no", "saltar"], comentario: str = "") -> str:
+        """Guarda si a la persona le sirvió la corrida. Es su respuesta: no califiques por tu cuenta."""
         with escribir() as con:
-            n.calificar(con, tarea_id, estrellas, comentario, "admin")
-            return "Calificación guardada."
+            n.calificar(con, corrida_id, sirvio, comentario, "admin")
+            return "Respuesta guardada."
+
+    @s.tool()
+    def bandeja(estado: Literal["nuevo", "usado", "arreglando", "por_programar", "programado", "descartado"] = "nuevo",
+                limite: int = 50) -> list[dict[str, Any]]:
+        """Tarjetas con lo que entregaron los agentes. `por_programar` son las publicaciones que la persona ya aprobó en el
+        panel para programarlas en sus redes: usa su `texto` tal cual y respeta su `nota`. Usar, arreglar, descartar y aprobar
+        solo se hace en el panel."""
+        with leer() as con:
+            lista = hallazgos.listar(con, estado, limite=limite)
+            for h in lista:
+                h["archivos"] = n.j(con.execute("SELECT archivos FROM tareas WHERE id=?", (h["tarea_id"],)).fetchone()["archivos"])
+            return lista
+
+    @s.tool()
+    def marcar_programada(tarjeta_id: int, nota: str) -> str:
+        """Quita de `por_programar` una publicación que ya quedó programada. nota: red, fecha y hora."""
+        with escribir() as con:
+            acciones.marcar_programada(con, tarjeta_id, nota)
+            return "Marcada como programada."
 
     @s.tool()
     def detener(motivo: str = "") -> str:
@@ -178,10 +197,14 @@ def crear_agente(base, cfg):
             return "Avance guardado."
 
     @s.tool()
-    def entregar(resultado: str, ctx: Context, rama: str | None = None, archivos: list[str] | None = None) -> str:
-        """Entrega tu resultado final: qué hiciste, qué comprobaste y qué falta."""
+    def entregar(resultado: str, ctx: Context, rama: str | None = None, archivos: list[str] | None = None,
+                 hallazgos: list[dict[str, Any]] | None = None) -> str:
+        """Entrega tu resultado final: qué hiciste, qué comprobaste y qué falta.
+        hallazgos: una tarjeta por cada cosa que la persona deba decidir, hasta 20: [{tipo: "problema" | "idea" | "publicacion",
+        titulo, detalle, gravedad: "alta" | "media" | "baja", lugar: "archivo:línea", medio, texto}]. Solo el título es
+        obligatorio; una publicación lleva además su texto completo."""
         with escribir() as con:
-            n.entregar(con, mia(con, ctx), resultado, rama, archivos)
+            n.entregar(con, mia(con, ctx), resultado, rama, archivos, hallazgos)
             return "Entrega guardada. Ya puedes terminar."
 
     @s.tool()

@@ -2,7 +2,7 @@
 name: tlacuache
 description: Enciende, apaga y muestra el estado de los agentes de Tlacuache, que trabajan con el uso sobrante del plan de Claude. Úsala cuando pidan encender, apagar, parar, repetir o configurar a los agentes, o pregunten en qué quedaron.
 argument-hint: "[encender | apagar | estado | resultados | configurar]"
-allowed-tools: mcp__tlacuache__estado mcp__tlacuache__catalogo mcp__tlacuache__historial mcp__tlacuache__resultados
+allowed-tools: mcp__tlacuache__estado mcp__tlacuache__catalogo mcp__tlacuache__historial mcp__tlacuache__resultados mcp__tlacuache__bandeja
 ---
 
 # Tlacuache
@@ -25,7 +25,7 @@ Llama a `estado` y resume en pocas líneas:
 - STOP, si está puesto, y si el vigilante está conectado o bloqueado, con su motivo.
 - Uso de 5 horas y semanal, y cuándo se reinicia cada uno. Si `uso_vigente` es falso o la lectura no es confiable, dilo; no la presentes como actual.
 - Corrida actual: objetivo, estado, tareas hechas y motivo de espera.
-- Lo que necesita a la persona: propuestas, pedidos, cambios por confirmar y tareas por calificar.
+- Lo que necesita a la persona: propuestas, pedidos, cambios por confirmar, tarjetas nuevas (`bandeja.total`) y corridas por calificar.
 
 ## Encender
 1. Llama a `estado`, `catalogo` y `historial` (limite 5).
@@ -52,7 +52,7 @@ Llama a `estado` y resume en pocas líneas:
    - Aclara que el porcentaje es aproximado y no corta una tarea en curso.
 4. Muestra el resumen completo, encargos incluidos, y pregunta: guardar la propuesta, cambiar algo o cancelar.
 5. Con el sí, llama una vez a `proponer_corrida` con `objetivo`, `perfil`, `agentes`, `reserva_semanal`, `horario` y `comunicacion`. Pasa el horario siempre: el general no se hereda.
-6. Da el número y di: «Falta aprobarla en el panel con tu contraseña». Si no sabes si se guardó, revisa `estado` antes de reintentar.
+6. Da el número y di: «Falta aprobarla en el panel». Si no sabes si se guardó, revisa `estado` antes de reintentar.
 
 ## Apagar
 `detener` pone STOP a todo: detiene la corrida y no deja iniciar otra hasta quitarlo en el panel.
@@ -62,7 +62,11 @@ Llama a `estado` y resume en pocas líneas:
 
 ## Resultados y calificación
 Usa `historial` para encontrar la corrida y `resultados` para leerla. Separa lo entregado, lo que el agente dice que comprobó y lo que falta. Una tarea «terminada» puede decir «RESULTADO: bloqueado»: muéstrala como bloqueada.
-Pide de 1 a 5 estrellas y llama a `calificar` solo con la respuesta de la persona.
+Pregunta si le sirvió (sí, más o menos o no; también puede saltarla) y llama a `calificar` solo con su respuesta.
+Con `bandeja` ves los hallazgos por separado. Usarlos, descartarlos o arreglarlos se hace en el panel.
+
+## Publicaciones por programar
+`bandeja` con `estado: por_programar` trae solo lo que la persona ya aprobó en el panel. Usa el `texto` tal cual y respeta la `nota`. Muestra red, fecha y hora, y programa con la herramienta de redes que tenga la persona solo con su sí. Cuando quede programada, llama a `marcar_programada` con la red, la fecha y la hora. Si no tiene esa herramienta, dilo.
 
 ## Configurar
 Sirve para agentes, perfiles, horario, repos, modo y límites.

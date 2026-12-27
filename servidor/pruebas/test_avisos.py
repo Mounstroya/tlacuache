@@ -23,6 +23,7 @@ SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": P256DH, 
 @pytest.fixture
 def m(abrir, monkeypatch):
     m = abrir().entrar()
+    m.panel("POST", "/avisos/manana", activo=False)  # si no, de noche se guardan los avisos
     m.salidas, m.codigo = [], 201
     monkeypatch.setattr(avisos, "CADA", 3600)
     monkeypatch.setattr(avisos.time, "sleep", lambda _: None)

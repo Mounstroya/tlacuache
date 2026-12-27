@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 let zona = 'America/Mexico_City'
 export const ponerZona = (z) => { zona = z }
+export const leerZona = () => zona
 
 export const fecha = (s) => s ? new Intl.DateTimeFormat('es-MX', {
   timeZone: zona, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -79,13 +80,15 @@ export function Confirmar({ titulo, children, boton, clave = true, peligro, text
   )
 }
 
-export function Estrellas({ valor, onElegir, disabled }) {
+const RESPUESTAS = [['si', 'Sí'], ['mas_o_menos', 'Más o menos'], ['no', 'No']]
+
+/** «¿Te sirvió?» de una corrida. */
+export function Sirvio({ valor, onElegir, disabled, children }) {
   return (
-    <div className="estrellas" role="group" aria-label="Calificación de 1 a 5">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" disabled={disabled} aria-pressed={valor === n} aria-label={`${n} de 5`}
-          className={n <= (valor || 0) ? 'llena' : ''} onClick={() => onElegir(n)}>{n}</button>
-      ))}
+    <div className="sirvio" role="group" aria-label="¿Te sirvió?">
+      {RESPUESTAS.map(([id, nombre]) => <button key={id} type="button" disabled={disabled} aria-pressed={valor === id}
+        className={valor === id ? 'principal' : ''} onClick={() => onElegir(id)}>{nombre}</button>)}
+      {children}
     </div>
   )
 }

@@ -126,7 +126,7 @@ class Definiciones(unittest.TestCase):
         self.assertRegex(texto, r"\A---\nname: tlacuache\ndescription: .+\n")
         permitidas = re.search(r"^allowed-tools: (.+)$", texto, re.M).group(1).split()
         self.assertEqual({p.replace("mcp__tlacuache__", "") for p in permitidas},
-                         {"estado", "catalogo", "historial", "resultados"})      # solo lectura
+                         {"estado", "catalogo", "historial", "resultados", "bandeja"})      # solo lectura
 
     def test_sin_datos_personales(self):
         lista = os.environ.get("TLACUACHE_LISTA_PRIVADA")

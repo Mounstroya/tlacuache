@@ -5,7 +5,7 @@ from .conftest import ADM, CLAVE, TOPES, VIG
 
 DE_AGENTE = {"ver_mi_tarea", "reportar_avance", "entregar", "dejar_nota", "leer_notas", "pedir_aprobacion"}
 DE_ADMIN = {"estado", "catalogo", "proponer_corrida", "repetir_corrida", "previsualizar", "aplicar", "resultados",
-            "historial", "calificar", "detener"}
+            "historial", "calificar", "bandeja", "marcar_programada", "detener"}
 
 
 def lista(m, ruta, token):
@@ -177,11 +177,12 @@ def test_lo_aprobado_no_cambia_si_editan_al_agente(m):
 
 def test_admin_resultados_historial_repetir_y_calificar(m):
     cid, t = m.tarea_en_marcha()
-    assert m.admin("calificar", tarea_id=t["id"], estrellas=5)[0]  # sigue corriendo
+    assert m.admin("calificar", corrida_id=cid, sirvio="si")[0]  # sigue corriendo
     m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="ok")
-    assert not m.admin("calificar", tarea_id=t["id"], estrellas=5)[0]
-    assert m.admin("calificar", tarea_id=t["id"], estrellas=6)[0]
-    assert m.admin("resultados", corrida_id=cid)[1]["tareas"][0]["calificacion"] == 5
+    m.terminar(cid)
+    assert not m.admin("calificar", corrida_id=cid, sirvio="si")[0]
+    assert m.admin("calificar", corrida_id=cid, sirvio="6")[0]
+    assert m.admin("resultados", corrida_id=cid)[1]["sirvio"] == "si"
     assert not m.admin("historial")[0]
     _, r = m.admin("repetir_corrida", corrida_id=cid)
     assert m.panel("GET", f"/corridas/{r['corrida_id']}")["repetida_de"] == cid

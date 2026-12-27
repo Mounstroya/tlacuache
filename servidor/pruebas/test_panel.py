@@ -125,10 +125,12 @@ def test_calificaciones_ordenan_sugerencias(m):
     assert m.panel("GET", "/catalogo")["perfiles"][0]["id"] == "ventas"
     cid, t = m.tarea_en_marcha()
     m.vig(f"/tareas/{t['id']}/evento", tipo="fin")
-    m.panel("POST", f"/tareas/{t['id']}/calificar", estrellas=5, comentario="Muy bien")
+    m.panel("POST", f"/corridas/{cid}/calificar", 409, sirvio="si")  # falta una tarea
+    m.terminar(cid)
+    m.panel("POST", f"/corridas/{cid}/calificar", sirvio="si", comentario="Muy bien")
     p = m.panel("GET", "/catalogo")["perfiles"][0]
-    assert p["id"] == "codigo" and p["explicacion"] == "Promedio 5.0 de 5 en 1 calificación."
-    m.panel("POST", f"/tareas/{t['id']}/calificar", estrellas=1)
+    assert p["id"] == "codigo" and p["explicacion"] == "Promedio 5.0 de 5 en 2 respuestas."
+    m.panel("POST", f"/corridas/{cid}/calificar", sirvio="no")
     assert m.panel("GET", "/catalogo")["perfiles"][-1]["id"] == "codigo"
 
 

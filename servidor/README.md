@@ -41,11 +41,16 @@ Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. 
 
 ## Uso
 
-1. **Nueva:** escribe el objetivo, elige el perfil, reparte el uso entre agentes y guarda la propuesta.
-2. **Revisa y aprueba** desde el panel. Nada arranca antes.
-3. **Inicio** muestra el uso, la corrida, los pedidos de permiso y lo que falta calificar.
-4. **Califica** de 1 a 5. Lo mejor calificado aparece primero. Todos empiezan en 3 y cada calificación mueve el
-   promedio poco a poco, para que una sola no decida.
+1. **¿Qué necesitas?** Escribe o dicta en Inicio. Te dice qué entendió, lo corriges y guarda la propuesta. Son reglas por
+   palabras, no una IA, así que no gasta uso. Con «elige todo a mano» defines agentes, porcentajes, reserva y horario.
+2. **Revisa y aprueba** desde el panel o desde el aviso. Nada arranca antes.
+3. **Bandeja:** cada cosa que entregan los agentes es una tarjeta.
+   - **Usar** o **Descartar**: también les enseña qué te sirve.
+   - **Arréglalo**: crea y aprueba una corrida de Programador y Revisor en una rama aparte, con tus mismos topes. No se
+     integra sola. Si el hallazgo es sobre una rama sin integrar, primero hay que integrarla.
+   - **Aprobar para programar**: deja la publicación en una lista que se lee por MCP. Desde aquí no se publica nada.
+4. **¿Te sirvió?** Sí, Más o menos o No, una vez por corrida. Puedes saltarla; si no contestas, se quita a los 3 días y no
+   cuenta. Lo que más te sirve aparece primero. Todos empiezan en 3 de 5 y el promedio se mueve poco a poco.
 5. **STOP** detiene todo sin preguntar. Quitarlo pide la contraseña y no reanuda nada por sí solo.
 
 Para que un agente trabaje con código, agrega el repo en Ajustes con el mismo nombre que tiene en el vigilante. La ruta
@@ -58,12 +63,23 @@ Una tarea puede esperar a otras de su corrida. Si no se indica, las del Revisor 
 una de las esperadas falla, la tarea sale con lo que haya; si ninguna terminó bien, se cancela sin gastar. El reparto
 solo compara tareas que ya pueden salir, y no se aceptan tareas que se esperen entre sí.
 
+### Uso y gráficas
+
+**Uso** muestra cómo terminaría tu semana al ritmo que llevas, la ventana de 5 horas, quién gastó cada día y qué agente te
+sirve más. El historial empieza con la primera lectura después de instalar y guarda 90 días. Claude da un solo porcentaje por
+cuenta: lo que uses mientras trabaja un agente cae en la parte de los agentes.
+
+### Repetir cada semana
+
+Dentro de una corrida, «Repetir cada semana» elige días y hora. Ese día, si al ritmo de la semana te sobra uso, deja lista la
+propuesta y te avisa. **No la aprueba**, y en modo Manual no propone nada. Si ese día no sobra, se salta.
+
 Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las que ya terminaron en su misma corrida.
 
 ### Modo Aviso
 
 Se activa en Ajustes o por MCP, sin contraseña. Cuando te sobra uso, Inicio lo dice y propone hasta 3 corridas: primero
-las que esperan tu aprobación y luego, para repetir, las terminadas con calificación de 4 o más. **Nunca aprueba ni
+las que esperan tu aprobación y luego, para repetir, las que te sirvieron. **Nunca aprueba ni
 inicia nada.**
 
 Avisa solo si faltan 48 horas o menos para el reinicio semanal, quedan al menos 15 puntos antes de tu tope, la ventana de
@@ -92,10 +108,11 @@ Avisa solo si faltan 48 horas o menos para el reinicio semanal, quedan al menos 
 claude mcp add --transport http tlacuache http://IP:PUERTO/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
 ```
 
-Puede ver el estado, proponer y repetir corridas, calificar, detener y configurar. Configurar lleva dos pasos:
+Puede ver el estado y la bandeja, proponer y repetir corridas, guardar tu respuesta, marcar publicaciones como programadas,
+detener y configurar. Configurar lleva dos pasos:
 `previsualizar` muestra el cambio y da un código que sirve una vez y caduca en 5 minutos; `aplicar` lo usa.
 
-**No puede** aprobar corridas ni quitar el STOP. Si un cambio afloja una protección (subir límites, bajar la reserva,
+**No puede** aprobar corridas, usar «Arréglalo» ni quitar el STOP. Si un cambio afloja una protección (subir límites, bajar la reserva,
 dar herramientas con más alcance, encender un agente apagado, permitir un repo o activar Automático), espera hasta que lo confirmes en el panel.
 
 El MCP del agente (`/mcp/agente`) no se configura a mano: el vigilante recibe un token distinto en cada entrega.
@@ -130,8 +147,12 @@ Ajustes, en cada dispositivo.
   `COOKIE_SEGURA=1`.
 - En iPhone, primero agrega el panel a la pantalla de inicio y actívalos desde ahí.
 - No requieren cuenta en ningún servicio. El aviso va cifrado y pasa por el servicio de push del navegador (Google,
-  Apple, Mozilla o Microsoft), así que el servidor necesita salida a internet. Solo lleva qué pasó y el número de corrida.
+  Apple, Mozilla o Microsoft), así que el servidor necesita salida a internet. Solo lleva qué pasó, el número de corrida y cantidades.
 - `CONTACTO_AVISOS` es opcional: una dirección `https://` o `mailto:` que ve el servicio de push si hay un problema.
+- **Aprobar o rechazar desde el aviso** funciona en Android y en computadora con la sesión abierta. Si venció, abre la app. En
+  iPhone los avisos no llevan botones: tócalo para abrir la corrida.
+- **Resumen de la mañana:** desde las 22:00 guarda lo que puede esperar y te lo cuenta en un solo aviso, a las 8:00 si no la
+  cambias. Lo urgente sí llega de noche. Se apaga en Ajustes.
 - Cerrar la sesión no apaga los avisos. Para eso usa «Quitar» en Ajustes.
 
 ## Datos y respaldo

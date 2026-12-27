@@ -72,6 +72,11 @@ class Mundo:
         self.panel("POST", f"/corridas/{c['id']}/aprobar", clave=CLAVE)
         return c["id"]
 
+    def terminar(self, cid):
+        """Cierra bien lo que le falte a una corrida."""
+        while t := self.vig("/tareas/siguiente", corrida_id=cid):
+            self.vig(f"/tareas/{t['id']}/evento", tipo="fin")
+
     def tarea_en_marcha(self, **mas):
         self.latido()
         cid = self.corrida_aprobada(**mas)

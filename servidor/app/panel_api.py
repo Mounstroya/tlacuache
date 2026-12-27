@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import avisos, cambios, negocio as n, seguridad as seg
+from . import acciones, avisos, cambios, hallazgos, negocio as n, seguridad as seg
 
 COOKIE = "sesion_agentes"
 
@@ -69,8 +69,29 @@ class Respuesta(BaseModel):
 
 
 class Calificacion(BaseModel):
-    estrellas: int
+    sirvio: str
     comentario: str = ""
+
+
+class Resolver(BaseModel):
+    accion: str
+    nota: str = Field("", max_length=500)
+
+
+class Pedir(BaseModel):
+    texto: str
+    tipo: str | None = None
+    repo: str | None = None
+
+
+class Repeticion(BaseModel):
+    dias: list[int] = Field(max_length=7)
+    hora: str = "09:00"
+
+
+class Manana(BaseModel):
+    activo: bool
+    hora: str = "08:00"
 
 
 class Cambio(Clave):
@@ -213,11 +234,77 @@ def quitar_tarea(cid: int, tid: int, request: Request):
         return _detalle(con, cid)
 
 
-@rutas.post("/tareas/{tid}/calificar")
-def calificar(tid: int, datos: Calificacion, request: Request):
+@rutas.post("/corridas/{cid}/calificar")
+def calificar(cid: int, datos: Calificacion, request: Request):
     with request.app.state.base.escribir() as con:
-        n.calificar(con, tid, datos.estrellas, datos.comentario, "panel")
+        n.calificar(con, cid, datos.sirvio, datos.comentario, "panel")
         return {"ok": True}
+
+
+@rutas.post("/calificar/saltar")
+def saltar_todas(request: Request):
+    with request.app.state.base.escribir() as con:
+        n.saltar_todas(con)
+        return {"ok": True}
+
+
+@rutas.get("/graficas")
+def graficas(request: Request):
+    s = request.app.state
+    with s.base.leer() as con:
+        return n.graficas(con, s.cfg)
+
+
+@rutas.get("/bandeja")
+def bandeja(request: Request, estado: str = "nuevo", limite: int = 50, antes_de: int | None = None):
+    with request.app.state.base.leer() as con:
+        return hallazgos.listar(con, estado, limite=limite, antes_de=antes_de)
+
+
+@rutas.post("/bandeja/{hid}")
+def resolver_tarjeta(hid: int, datos: Resolver, request: Request):
+    with request.app.state.base.escribir() as con:
+        acciones.resolver(con, hid, datos.accion, datos.nota)
+        return {"ok": True}
+
+
+@rutas.post("/bandeja/{hid}/arreglar", status_code=201)
+def arreglar(hid: int, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        return {"corrida_id": acciones.arreglar(con, s.cfg, hid)}
+
+
+@rutas.post("/pedir/entender")
+def entender(datos: Pedir, request: Request):
+    with request.app.state.base.leer() as con:
+        return acciones.interpretar(con, datos.texto, datos.tipo, datos.repo)
+
+
+@rutas.post("/pedir", status_code=201)
+def pedir(datos: Pedir, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        return {"corrida_id": acciones.pedir(con, s.cfg, datos.texto, datos.tipo, datos.repo)}
+
+
+@rutas.get("/repeticiones")
+def repeticiones(request: Request):
+    with request.app.state.base.leer() as con:
+        return acciones.repeticiones(con)
+
+
+@rutas.post("/corridas/{cid}/repeticion")
+def repeticion(cid: int, datos: Repeticion, request: Request):
+    with request.app.state.base.escribir() as con:
+        acciones.guardar_repeticion(con, cid, datos.dias, datos.hora)
+        return _detalle(con, cid)
+
+
+@rutas.post("/avisos/manana")
+def manana(datos: Manana, request: Request):
+    with request.app.state.base.escribir() as con:
+        return avisos.guardar_manana(con, datos.activo, datos.hora)
 
 
 @rutas.post("/pedidos/{pid}")
