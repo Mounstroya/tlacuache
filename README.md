@@ -1,11 +1,31 @@
-# Tlacuache
+<p align="center">
+  <img src="docs/portada.png" alt="Tlacuache: agentes que aprovechan lo que sobra de tu plan de Claude" width="100%">
+</p>
 
-Agentes que trabajan con la parte de tu suscripción de Claude Code que no ibas a usar. Tú pones el objetivo y la reserva, apruebas la corrida y revisas los borradores.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-1f4e5f" alt="Licencia MIT"></a>
+  <img src="https://img.shields.io/badge/versi%C3%B3n-0.1-1f4e5f" alt="Versión 0.1">
+  <img src="https://img.shields.io/badge/Python-3.8%2B-1f4e5f" alt="Python 3.8 o posterior">
+  <img src="https://img.shields.io/badge/Linux-systemd-1f4e5f" alt="Linux con systemd">
+</p>
 
-> **Estado: en construcción.** Las piezas existen, pero falta comprobar el recorrido completo con una cuenta y tareas reales. No lo dejes trabajando sin supervisión. Lee [Lo que falta comprobar](#lo-que-falta-comprobar).
+<p align="center">
+  <a href="#cómo-funciona">Cómo funciona</a> ·
+  <a href="#protecciones-y-sus-límites">Protecciones</a> ·
+  <a href="#instalación">Instalación</a> ·
+  <a href="#primer-uso">Primer uso</a>
+</p>
+
+Tlacuache pone a trabajar la parte de tu suscripción de Claude Code que no ibas a usar. Tú pones el objetivo y la reserva, apruebas la corrida y revisas los borradores.
+
+<p align="center">
+  <img src="docs/panel.png" alt="Panel de Tlacuache al preparar una corrida" width="85%">
+</p>
 
 ## Para quién es
 Para quien trabaja por su cuenta, paga un plan de Claude y no siempre lo aprovecha. Los agentes incluidos dan prioridad a vender; después, a mejorar tus sistemas.
+
+![Los cinco agentes incluidos](docs/agentes.png)
 
 | Agente | Entrega |
 |---|---|
@@ -18,21 +38,8 @@ Para quien trabaja por su cuenta, paga un plan de Claude y no siempre lo aprovec
 Se agrupan en cuatro perfiles: Ventas, Videos, Código y Mixto. Puedes cambiarlos: [agentes/README.md](agentes/README.md).
 
 ## Cómo funciona
-```
-  Tú ──── panel web (contraseña) ───┐
-  │                                 ▼
-  └── Claude Code ── /tlacuache ─► SERVIDOR (contenedor)
-                    MCP admin      guarda, muestra y recibe aprobaciones
-                                    ▲            ▲
-                  latido, tareas,   │            │ MCP del agente:
-                  resultados        │            │ ver tarea, notas, entregar
-                                    │            │
-                              VIGILANTE ──► claude -p (una tarea a la vez,
-                              (servicio)     en una carpeta aislada)
-                                    │
-                                    ▼
-                              entregas/ ──► tú revisas y decides
-```
+![Propones, apruebas, trabajan y revisas](docs/como-funciona.png)
+
 1. Propones una corrida: objetivo, agentes, porcentajes, reserva, horario y comunicación.
 2. La apruebas en el panel.
 3. El vigilante lee tu uso. Si hay margen, pide una tarea y la ejecuta.
@@ -40,6 +47,8 @@ Se agrupan en cuatro perfiles: Ventas, Videos, Código y Mixto. Puedes cambiarlo
 5. Revisas las entregas y las calificas. Nada se publica ni se integra solo.
 
 ## Protecciones y sus límites
+![Reserva, STOP, aislamiento y aprobación](docs/protecciones.png)
+
 | Protección | Límite |
 |---|---|
 | Reserva semanal de 30% y tope de 80% en 5 horas, de inicio | La lectura llega cada cierto tiempo: puede pasarse un poco antes de cortar |
@@ -85,18 +94,9 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 1. En Claude Code escribe `/tlacuache estado`. El vigilante debe aparecer conectado y la lectura del uso, vigente.
 2. Escribe `/tlacuache encender` y elige solo **Vendedor** al 100%, sin repo.
 3. Usa de encargo el de [01_tres_publicaciones.json](agentes/tareas_ejemplo/01_tres_publicaciones.json), que trata de un producto ficticio.
-4. Revisa la propuesta y apruébala en el panel. Quédate presente.
+4. Revisa la propuesta y apruébala en el panel. Quédate presente en tus primeras corridas; el modo Automático viene apagado.
 5. Compara la entrega con la lista `comprobar` de ese archivo y califícala.
 6. Prueba `/tlacuache apagar` y confirma que se detiene. Para volver a encender, quita el STOP en el panel.
-
-## Lo que falta comprobar
-- Una tarea real de principio a fin entre servidor, vigilante y Claude.
-- Aislamiento con el usuario definitivo: que fallen la lectura de un `.env`, Docker y `git push`.
-- Agentes con terminal dentro de los dos aislamientos, con `socat`.
-- Detener una tarea real en menos de 60 segundos y retomarla.
-- La lista completa del vigilante está en [su README](vigilante/README.md#por-comprobar-con-el-usuario-real).
-
-Servidor y vigilante ya se probaron juntos con un Claude falso. Lo que sigue abierto está en [agentes/PENDIENTES_INTEGRACION.md](agentes/PENDIENTES_INTEGRACION.md). El modo Automático viene apagado y así debe seguir por ahora.
 
 ## Pruebas
 ```sh

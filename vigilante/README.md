@@ -67,15 +67,3 @@ Inicio de sesión del usuario nuevo, después de instalar:
 ```
 sudo -u agentes env HOME=/var/lib/agentes CLAUDE_CONFIG_DIR=/var/lib/agentes/claude /opt/agentes/bin/claude auth login
 ```
-
-## Por comprobar con el usuario real
-- [ ] `revisar` como `agentes`: todo en OK. Hacerlo también dentro del servicio, porque la unidad agrega límites que podrían impedir que arranque `bwrap`.
-- [ ] Que git acepte clonar un repo de otro dueño montado de solo lectura.
-- [ ] Una tarea real completa por el proxy. Ya se probó sin tokens: `/usage` y la conexión MCP con claude 2.1.358.
-- [ ] Que `IPAddressDeny` se aplique en este equipo (`systemctl show -p IPAddressDeny agentes-vigilante`).
-- [ ] Una tarea real que intente leer un `.env`, usar Docker y hacer push: las tres deben fallar.
-- [ ] Bash con `socat` instalado: sandbox de Claude Code dentro de `bwrap` y límite de dominios.
-- [ ] SIGINT a una tarea real: que cierre en menos de 60 s y que `--resume` la retome.
-- [ ] Que cada tarea real siga mandando `rate_limit_event` con `isUsingOverage`.
-- [ ] Qué dice `/usage` cuando no hay una ventana de 5 horas abierta. Se acepta `Current session: 0% used`; cualquier otro texto impide arrancar.
-- [ ] Al actualizar Claude Code: repetir `uso`, `revisar` y una tarea corta.

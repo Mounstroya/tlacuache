@@ -13,7 +13,7 @@ CAMPOS_AGENTE = {"id", "nombre", "descripcion", "instrucciones", "modelo", "herr
 CAMPOS_PERFIL = {"id", "nombre", "descripcion", "agentes"}
 ESPERADOS = {"vendedor", "videos", "programador", "revisor", "producto"}
 PERFILES = {"ventas", "videos", "codigo", "mixto"}
-SITIOS = ("github.com", "anthropic.com", "claude.com", "claude.ai")
+SITIOS = ("github.com", "anthropic.com", "claude.com", "claude.ai", "img.shields.io")
 
 PATRONES = {
     "correo": r"[\w.+-]+@[\w-]+\.[\w.-]+",

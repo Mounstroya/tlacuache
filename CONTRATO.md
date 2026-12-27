@@ -1,5 +1,4 @@
 # Contrato entre el vigilante (host) y el servidor (contenedor)
-Plan aprobado: ~/.claude/plans/7083cad8-8690-420c-8b7e-401e7faded67-drafts/plan-for-review.md
 
 - El servidor guarda y muestra. No lanza procesos ni recibe credenciales de Claude o el socket de Docker.
 - El vigilante es el único que lee el uso y ejecuta `claude -p`. Siempre llama él al servidor.
