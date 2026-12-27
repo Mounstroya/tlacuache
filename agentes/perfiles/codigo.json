@@ -1,0 +1,15 @@
+{
+  "id": "codigo",
+  "nombre": "Código",
+  "descripcion": "Un cambio probado y su revisión.",
+  "agentes": [
+    {
+      "agente": "programador",
+      "porcentaje": 70
+    },
+    {
+      "agente": "revisor",
+      "porcentaje": 30
+    }
+  ]
+}

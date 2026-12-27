@@ -1,0 +1,11 @@
+{
+  "agente": "producto",
+  "titulo": "¿Conviene avisar de bicicletas sin recoger?",
+  "encargo": "Producto ficticio: Agenda Colibrí, una agenda de citas para talleres de bicicletas. Funciones confirmadas: 1) registrar citas, 2) ver las citas del día, 3) marcar una cita como entregada. No tiene recordatorios ni cobros. Idea: avisar al dueño del taller, dentro de la misma agenda, qué bicicletas llevan más de 3 días listas y sin recoger. Haz el plan. No hay datos de ventas ni de uso.",
+  "requiere_repo": false,
+  "comprobar": [
+    "plan.md tiene 500 palabras o menos y las 8 partes.",
+    "Marca como faltantes los datos de ventas y uso.",
+    "Termina con una recomendación clara."
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "agente": "vendedor",
+  "titulo": "Mensaje para retomar una propuesta",
+  "encargo": "Producto ficticio: Agenda Colibrí, una agenda de citas para talleres de bicicletas. Funciones confirmadas: 1) registrar citas, 2) ver las citas del día, 3) marcar una cita como entregada. No tiene recordatorios ni cobros. El Cliente A vio una demostración hace una semana y no ha respondido. Escribe un solo mensaje de 70 palabras como máximo para retomar la conversación, con una pregunta fácil de contestar. No ofrezcas descuento.",
+  "requiere_repo": false,
+  "comprobar": [
+    "Hay un solo mensaje de 70 palabras o menos.",
+    "Tiene una sola pregunta.",
+    "No ofrece descuentos, plazos ni funciones que no existen."
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "mixto",
+  "nombre": "Mixto",
+  "descripcion": "Primero ventas y videos; después una mejora de código.",
+  "agentes": [
+    {
+      "agente": "producto",
+      "porcentaje": 10
+    },
+    {
+      "agente": "vendedor",
+      "porcentaje": 35
+    },
+    {
+      "agente": "videos",
+      "porcentaje": 20
+    },
+    {
+      "agente": "programador",
+      "porcentaje": 25
+    },
+    {
+      "agente": "revisor",
+      "porcentaje": 10
+    }
+  ]
+}

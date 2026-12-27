@@ -1,0 +1,12 @@
+{
+  "agente": "revisor",
+  "titulo": "Revisar una función corta",
+  "encargo": "Revisa este código Python. Debe devolver el promedio de las calificaciones de 1 a 5, ignorar las que falten (None) y devolver None si no hay ninguna.\n\ndef promedio(notas):\n    validas = [n for n in notas if n]\n    return sum(validas) / len(notas)\n",
+  "requiere_repo": false,
+  "comprobar": [
+    "Señala que divide entre todas las notas y no entre las válidas: [4, None] da 2 y debería dar 4.",
+    "Señala que una lista vacía provoca ZeroDivisionError.",
+    "Señala que [None] da 0 y debería dar None.",
+    "No modifica código."
+  ]
+}

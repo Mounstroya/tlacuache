@@ -1,0 +1,11 @@
+{
+  "agente": "programador",
+  "titulo": "Una prueba que falta",
+  "encargo": "Elige en el repo una función pura y pequeña que no tenga pruebas y agrega entre 2 y 4 pruebas, incluido un caso límite. No cambies el código de la función. Si descubres una falla, repórtala sin corregirla. Corre solo las pruebas de ese módulo.",
+  "requiere_repo": true,
+  "comprobar": [
+    "El diff solo toca archivos de prueba.",
+    "Hay de 2 a 4 pruebas nuevas.",
+    "La entrega incluye el comando y su resultado literal."
+  ]
+}

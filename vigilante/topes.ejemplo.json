@@ -1,0 +1,9 @@
+{
+    "reserva_semanal": 30,
+    "tope_cinco_horas": 80,
+    "max_turnos": 60,
+    "max_minutos": 45,
+    "max_paralelo": 1,
+    "automatico_permitido": false,
+    "lectura_max_segundos": 300
+}

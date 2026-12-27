@@ -1,0 +1,54 @@
+# Unidad de ejemplo. instalar.sh la copia, pero NO la activa ni la arranca.
+[Unit]
+Description=Vigilante de agentes
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=agentes
+Group=agentes
+ExecStart=/usr/bin/python3 -I /opt/agentes/vigilante/lanzar.py correr --config /etc/agentes/config.local.json
+WorkingDirectory=/var/lib/agentes
+Environment=HOME=/var/lib/agentes PYTHONUNBUFFERED=1
+UMask=0077
+Restart=on-failure
+RestartSec=30
+
+# Cierre limpio: SIGTERM solo al vigilante, que da 60 s a claude; al final cae todo el grupo.
+KillMode=mixed
+TimeoutStopSec=120
+
+# Que no le quite recursos a lo demás del servidor.
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryMax=3G
+TasksMax=400
+
+# Aislamiento del vigilante. Cada tarea va además dentro de bwrap.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+ReadWritePaths=/var/lib/agentes
+InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd
+RestrictSUIDSGID=yes
+# Segunda capa de red (la primera es red.py): metadatos de la nube y redes privadas. Si el servidor
+# de agentes está en una de estas redes, agregar su dirección con IPAddressAllow=.
+IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10
+LockPersonality=yes
+# No agregar RestrictNamespaces, ProtectKernelTunables, ProtectKernelLogs ni ProtectProc:
+# impiden que bwrap monte su propio /proc.
+
+# Repos: se monta SOLO la carpeta .git, de solo lectura. Va en un drop-in, uno por repo:
+#   systemctl edit agentes-vigilante
+#   [Service]
+#   BindReadOnlyPaths=/ruta/al/repo/.git:/srv/agentes/origenes/mi-proyecto.git
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,129 @@
+# Tlacuache: servidor
+
+Panel, base de datos y MCP para que varios agentes trabajen con el uso que sobra de un plan de Claude.
+Este contenedor **solo guarda y muestra**: no lanza procesos, no lee tu cuenta de Claude y no usa el socket de Docker.
+Quien ejecuta las tareas es el *vigilante*, un servicio aparte en el equipo.
+
+Versión 1: modo manual y un agente a la vez.
+
+## Instalación
+
+Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
+
+1. Compila la imagen:
+
+   ```sh
+   docker build --target final -t tlacuache-servidor:local .
+   ```
+
+2. Crea la configuración:
+
+   ```sh
+   cp .env.ejemplo .env && chmod 600 .env
+   docker run --rm -it tlacuache-servidor:local python -m app.preparar
+   ```
+
+   El segundo comando pide la contraseña del panel (mínimo 12 caracteres) e imprime tres líneas. Pégalas en `.env`.
+
+3. Pon en `SUBRED` una red privada que no aparezca en `ip route`.
+4. Decide desde dónde se abre. Vacío, solo desde el mismo equipo. Para entrar desde el celular usa la IP de tu red
+   privada (por ejemplo la de tu VPN) en `IP_PUBLICA`. No uses `0.0.0.0`.
+5. Enciende y revisa:
+
+   ```sh
+   docker compose up -d
+   docker compose ps      # debe decir healthy
+   ```
+
+6. En la configuración del vigilante pon `TOKEN_VIGILANTE` y, en `servidor_url`, la IP y el puerto elegidos.
+
+Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. Si usas HTTPS, pon `COOKIE_SEGURA=1`.
+
+## Uso
+
+1. **Nueva:** escribe el objetivo, elige el perfil, reparte el uso entre agentes y guarda la propuesta.
+2. **Revisa y aprueba** con tu contraseña. Nada arranca antes.
+3. **Inicio** muestra el uso, la corrida, los pedidos de permiso y lo que falta calificar.
+4. **Califica** de 1 a 5. Lo mejor calificado aparece primero. Todos empiezan en 3 y cada calificación mueve el
+   promedio poco a poco, para que una sola no decida.
+5. **STOP** detiene todo sin preguntar. Quitarlo pide la contraseña y no reanuda nada por sí solo.
+
+Para que un agente trabaje con código, agrega el repo en Ajustes con el mismo nombre que tiene en el vigilante. La ruta
+solo existe allá.
+
+El porcentaje reparte los tokens de la corrida. Un agente que ya gastó su parte no recibe otra tarea mientras otro tenga
+pendientes; si solo quedan las suyas, continúa. La tarea que esté corriendo no se corta por eso y ninguna se cancela.
+
+Una tarea puede esperar a otras de su corrida. Si no se indica, las del Revisor esperan a las de todos los demás. Si
+una de las esperadas falla, la tarea sale con lo que haya; si ninguna terminó bien, se cancela sin gastar. El reparto
+solo compara tareas que ya pueden salir, y no se aceptan tareas que se esperen entre sí.
+
+Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las que ya terminaron en su misma corrida.
+
+### Esperas, pausas y bloqueos
+
+- **Espera:** aunque la corrida esté aprobada, no se entregan tareas si hay STOP, el vigilante no da señal desde hace
+  más de 40 s, la lectura del uso falló, es vieja o no es confiable, está encendido el uso extra, se llegó a la reserva
+  o al tope de 5 horas, o es otra hora. El motivo se ve en la corrida.
+- **Tarea en pausa:** si la corrida sigue activa, sale primero en cuanto se pueda y continúa su sesión.
+- **Vigilante bloqueado:** la corrida pasa a «Falló» y conserva lo pendiente. Revisa el motivo y usa «Aprobar otra vez».
+
+- **STOP y límites a media corrida:** si bajas un límite general, el vigilante lo recibe en el siguiente latido.
+
+### MCP administrador
+
+```sh
+claude mcp add --transport http tlacuache http://IP:PUERTO/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
+```
+
+Puede ver el estado, proponer y repetir corridas, calificar, detener y configurar. Configurar lleva dos pasos:
+`previsualizar` muestra el cambio y da un código que sirve una vez y caduca en 5 minutos; `aplicar` lo usa.
+
+**No puede** aprobar corridas ni quitar el STOP. Si un cambio afloja una protección (subir límites, bajar la reserva,
+dar herramientas con más alcance, encender un agente apagado, permitir un repo o activar Automático), espera hasta que lo confirmes en el panel.
+
+El MCP del agente (`/mcp/agente`) no se configura a mano: el vigilante recibe un token distinto en cada entrega.
+
+## Seguridad
+
+- **Tokens separados** para vigilante, administrador y cada tarea. Ninguno abre lo de otro ni el panel.
+- **El agente** solo ve su tarea y las notas de su corrida. Su token se guarda como hash y muere al cerrar la tarea.
+- **Contraseña** con scrypt. Cinco intentos fallidos por IP, o 20 en total, bloquean 15 minutos.
+- **Sesión** en cookie HttpOnly y SameSite=Strict, protección CSRF, y verificación de origen y de Host.
+  Vence a los 7 días o tras 24 horas sin uso.
+- **Contenedor** sin privilegios, de solo lectura salvo `/datos`, sin capacidades, con 400 MB y 0.75 CPU.
+- **Los topes duros** viven en el archivo del vigilante. Aquí se ven, no se cambian.
+- Con HTTP, la contraseña viaja sin cifrar dentro de tu red. Úsalo solo sobre una VPN o en el mismo equipo.
+- Quien tenga acceso a Docker en el equipo puede leer los tokens del contenedor.
+
+- El servidor no arranca si `IP_PUBLICA` es `0.0.0.0` o una IP de internet.
+- Las cookies no distinguen puertos: otro servicio web en la misma IP puede recibir la de este panel. Publica ahí solo
+  servicios en los que confíes.
+
+Para cambiar la contraseña o los tokens, repite el paso 2 y ejecuta `docker compose up -d`. Cambiar la contraseña
+cierra todas las sesiones abiertas.
+
+## Datos y respaldo
+
+Todo está en el volumen `datos`. Para respaldar sin apagar:
+
+```sh
+docker compose exec servidor python -c "import sqlite3; sqlite3.connect('/datos/agentes.db').execute(\"VACUUM INTO '/datos/respaldo.db'\")"
+docker compose cp servidor:/datos/respaldo.db ./datos-respaldo.db
+docker compose exec servidor rm /datos/respaldo.db
+```
+
+`docker compose down` conserva los datos. `docker compose down -v` los borra.
+
+Los agentes y perfiles iniciales solo se cargan la primera vez. Se definen en `../agentes`; después de cambiarlos,
+ejecuta `python3 generar_semilla.py` para actualizar `app/semilla.json`.
+
+## Pruebas
+
+```sh
+docker build --target pruebas -t tlacuache-servidor:pruebas .
+docker run --rm --network none --cpus 1 --memory 1g --read-only --tmpfs /tmp \
+  -v "$PWD/../agentes:/agentes:ro" tlacuache-servidor:pruebas
+```
+
+Sin montar `agentes`, se omite la prueba que compara la semilla.

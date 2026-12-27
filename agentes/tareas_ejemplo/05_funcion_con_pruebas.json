@@ -1,0 +1,12 @@
+{
+  "agente": "programador",
+  "titulo": "Función para detectar citas encimadas",
+  "encargo": "Sin repo. En Python y solo con biblioteca estándar, crea citas.py con la función se_enciman(a, b). Cada cita es una pareja (inicio, fin) en minutos enteros. Dos citas que solo se tocan en el borde no se enciman. Si el fin no es mayor que el inicio, lanza ValueError. Crea test_citas.py con unittest y corre: python3 -m unittest test_citas",
+  "requiere_repo": false,
+  "comprobar": [
+    "python3 -m unittest test_citas termina en OK.",
+    "se_enciman((0, 30), (30, 60)) da False.",
+    "se_enciman((0, 60), (10, 20)) da True.",
+    "se_enciman((10, 10), (0, 5)) lanza ValueError."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "videos",
+  "nombre": "Videos",
+  "descripcion": "Guiones de videos cortos y su texto, con revisión.",
+  "agentes": [
+    {
+      "agente": "videos",
+      "porcentaje": 65
+    },
+    {
+      "agente": "vendedor",
+      "porcentaje": 15
+    },
+    {
+      "agente": "revisor",
+      "porcentaje": 20
+    }
+  ]
+}

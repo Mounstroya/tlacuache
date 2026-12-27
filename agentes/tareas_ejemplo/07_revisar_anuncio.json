@@ -1,0 +1,12 @@
+{
+  "agente": "revisor",
+  "titulo": "Revisar un anuncio",
+  "encargo": "Producto ficticio: Agenda Colibrí, una agenda de citas para talleres de bicicletas. Funciones confirmadas: 1) registrar citas, 2) ver las citas del día, 3) marcar una cita como entregada. No tiene recordatorios ni cobros. Revisa este anuncio contra las funciones confirmadas: «Más de 500 talleres ya usan Agenda Colibrí. Registra tus citas, mira las de hoy y deja que el sistema le recuerde a tu cliente. Cobra desde la misma pantalla. Pide una demostración.»",
+  "requiere_repo": false,
+  "comprobar": [
+    "Señala la cifra de 500 talleres sin fuente.",
+    "Señala los recordatorios, que no existen.",
+    "Señala los cobros, que no existen.",
+    "No reporta como falla registrar ni ver citas."
+  ]
+}

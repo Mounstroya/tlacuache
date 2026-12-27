@@ -1,0 +1,526 @@
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+
+import configuracion  # noqa: E402
+import proceso  # noqa: E402
+import uso  # noqa: E402
+import vigilante as vig  # noqa: E402
+from cliente import Cliente  # noqa: E402
+
+SES = "11111111-2222-4333-8444-555555555555"
+AHORA = 1798360740.0   # 27 dic 2026, 08:39 UTC
+TEXTO = ("You are currently using your subscription to power your Claude Code usage\n\n"
+         "Current session: 4% used · 3h 24m of 5h · resets Dec 27, 9:30am (UTC)\n"
+         "Current week (all models): 16% used · day 5 of 7 · resets Dec 29, 10pm (UTC)\n"
+         "Current week (Fable): 4% used · resets Dec 29, 10pm (UTC)\n")
+TOPES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60, "max_minutos": 45,
+         "max_paralelo": 1, "automatico_permitido": False, "lectura_max_segundos": 300}
+
+
+def salida(texto=TEXTO, **k):
+    return json.dumps(dict({"type": "result", "is_error": False, "num_turns": 0, "total_cost_usd": 0,
+                            "result": texto}, **k))
+
+
+def evento(cinco=0.04, semana=0.16, r5=1798363800, r7=1798581600, **k):
+    return dict({"unifiedWindows": {"five_hour": {"utilization": cinco, "resetsAt": r5},
+                                    "seven_day": {"utilization": semana, "resetsAt": r7}},
+                 "isUsingOverage": False}, **k)
+
+
+class Lectura(unittest.TestCase):
+    def test_formato_real(self):
+        r = uso.analizar_usage(salida(), AHORA)
+        self.assertEqual(r["cinco_horas"], {"usado": 4.0, "reinicia": 1798363800})
+        self.assertEqual(r["semanal"], {"usado": 16.0, "reinicia": 1798581600})
+
+    def test_cambio_de_anio_y_mediodia(self):
+        t = TEXTO.replace("Dec 27, 9:30am", "Jan 1, 12am").replace("Dec 29, 10pm", "Jan 3, 12pm")
+        r = uso.analizar_usage(salida(t), 1798754400)   # 31 dic 2026, 22:00
+        self.assertEqual(r["cinco_horas"]["reinicia"], 1798761600)
+        self.assertEqual(r["semanal"]["reinicia"], 1798977600)
+
+    def test_sin_ventana_abierta(self):
+        t = TEXTO.replace("4% used · 3h 24m of 5h · resets Dec 27, 9:30am (UTC)", "0% used", 1)
+        self.assertEqual(uso.analizar_usage(salida(t), AHORA)["cinco_horas"], {"usado": 0.0, "reinicia": None})
+
+    def test_formatos_raros(self):
+        raros = [TEXTO.replace("(UTC)", "(America/Mexico_City)"), TEXTO.replace("4% used", "4.5% used"),
+                 TEXTO.replace("4% used", "104% used"), TEXTO.replace("Current session", "Session"),
+                 TEXTO.replace("resets Dec 27", "resets Ene 27"), TEXTO.replace("of 5h", "of 6h"),
+                 TEXTO.replace("Dec 27, 9:30am", "Dec 28, 9:30am"), TEXTO.replace("9:30am", "13:30am"),
+                 TEXTO + "Current session: 5% used\n", TEXTO.replace("subscription", "overages"), ""]
+        for t in raros:
+            with self.subTest(t[:120]), self.assertRaises(uso.LecturaInvalida):
+                uso.analizar_usage(salida(t), AHORA)
+        for s in ("no json", "[]", salida(is_error=True), salida(total_cost_usd=0.01), salida(num_turns=1)):
+            with self.subTest(s[:40]), self.assertRaises(uso.LecturaInvalida):
+                uso.analizar_usage(s, AHORA)
+
+    def test_eventos_raros(self):
+        self.assertEqual(uso.analizar_evento(evento())["semanal"]["usado"], 16)
+        for e in (None, {}, evento(cinco=40), evento(cinco="4"), evento(cinco=True), evento(r5=1798363800000),
+                  evento(isUsingOverage="no"), {"unifiedWindows": {"five_hour": {"utilization": 0, "resetsAt": 2e9}}}):
+            with self.subTest(str(e)), self.assertRaises(uso.LecturaInvalida):
+                uso.analizar_evento(e)
+
+    def medidor(self):
+        m = uso.Medidor({}, reloj=lambda: self.t)
+        self.t, m.plan = AHORA, "max_5x"
+        m.consulta, m.error_consulta = (AHORA, uso.analizar_usage(salida(), AHORA)), None
+        return m
+
+    def test_fuentes_y_antiguedad(self):
+        m = self.medidor()
+        self.assertTrue(m.uso(300)[0]["confiable"])
+        m.recibir_evento(evento(cinco=0.07))
+        self.assertEqual((m.uso(300)[0]["confiable"], m.uso(300)[0]["cinco_horas"]["usado"]), (True, 7))
+        m.recibir_evento(evento(cinco=0.0701))
+        self.assertIn("3 puntos", m.uso(300)[1])
+        m.recibir_evento(evento(r7=1798581600 + 86400))
+        self.assertIn("reinicio", m.uso(300)[1])
+        m.recibir_evento({"otra": "cosa"})
+        self.assertFalse(m.uso(300)[0]["confiable"])
+        m = self.medidor()
+        self.t += 301
+        self.assertIn("más de 300", m.uso(300)[1])
+
+    def test_ventana_vencida_no_cuenta(self):
+        m = self.medidor()
+        m.consulta = (1798363790, m.consulta[1])
+        self.t = 1798363810
+        self.assertFalse(m.uso(300)[0]["confiable"])
+
+    def test_uso_extra_y_topes(self):
+        m = self.medidor()
+        self.assertIsNone(uso.motivo_de_tope(*m.uso(300), topes=TOPES))
+        m.recibir_evento(evento(isUsingOverage=True))
+        self.assertEqual(uso.motivo_de_tope(*m.uso(300), topes=TOPES)[0], "uso_extra")
+        for cinco, semana, frena in ((79, 69, False), (80, 0, True), (0, 70, True)):
+            u = {"uso_extra": False, "confiable": True, "cinco_horas": {"usado": cinco}, "semanal": {"usado": semana}}
+            self.assertEqual(bool(uso.motivo_de_tope(u, None, TOPES)), frena)
+
+
+class Configuracion(unittest.TestCase):
+    def test_gana_lo_mas_estricto(self):
+        c = configuracion.combinar_topes
+        r = c(TOPES, {"reserva_semanal": 50, "tope_cinco_horas": 90, "topes": {"max_turnos": 10}})
+        self.assertEqual((r["reserva_semanal"], r["tope_cinco_horas"], r["max_turnos"]), (50, 80, 10))
+        self.assertFalse(c(TOPES, {"automatico_permitido": True})["automatico_permitido"])
+        for malo in ({"max_turnos": "10"}, {"reserva_semanal": -1}, {"max_minutos": float("nan")}, {"topes": 3}):
+            with self.subTest(malo), self.assertRaises(configuracion.ErrorConfiguracion):
+                c(TOPES, malo)
+
+    def test_url(self):
+        for u, ok in (("http://127.0.0.1:80", True), ("http://100.64.1.2:9", True), ("https://a.example", True),
+                      ("http://a.example", False), ("http://8.8.8.8", False), ("ftp://127.0.0.1", False),
+                      ("https://u:p@a.example", False)):
+            self.assertEqual(configuracion._url_segura(u), ok, u)
+
+    def test_ejemplos_validos(self):
+        configuracion.cargar_config(RAIZ / "config.ejemplo.json")
+        configuracion.cargar_topes(RAIZ / "topes.ejemplo.json")
+
+
+class ServidorFalso:
+    def __init__(self):
+        self.parar, self.caido, self.tareas, self.eventos, self.latidos = False, False, [], [], 0
+        self.corrida = {"id": 1, "estado": "aprobada", "config": {}}
+        self.lento, self.perder, self.mcp = False, 0, []
+        yo = self
+
+        class M(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def responder(self, dato, codigo=200):
+                b = json.dumps(dato).encode()
+                self.send_response(codigo)
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_GET(self):
+                self.responder({"repos": [{"nombre": "proyecto"}]})
+
+            def do_POST(self):
+                cuerpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if yo.lento and self.path.endswith("/latido"):      # contesta a cuentagotas, sin acabar
+                    self.send_response(200)
+                    self.send_header("Content-Length", "100000")
+                    self.end_headers()
+                    try:
+                        while yo.lento:
+                            self.wfile.write(b" ")
+                            time.sleep(0.05)
+                    except OSError:
+                        pass
+                    return
+                if self.path == "/mcp/agente":
+                    yo.mcp.append(self.headers["Authorization"])
+                    return self.responder({"ok": True})
+                if yo.caido or self.headers["Authorization"] != "Bearer " + "v" * 32:
+                    return self.responder({}, 503)
+                if self.path.endswith("/latido"):
+                    yo.latidos += 1
+                    yo.ultimo = cuerpo
+                    return self.responder({"parar": yo.parar, "motivo": "prueba", "corrida": yo.corrida})
+                if self.path.endswith("/siguiente"):
+                    return self.responder(yo.tareas.pop(0) if yo.tareas else None)
+                yo.eventos.append(dict(cuerpo, tarea=self.path.split("/")[-2]))
+                if yo.perder:       # lo recibió, pero la respuesta se pierde
+                    yo.perder -= 1
+                    return self.responder({}, 503)
+                self.responder({})
+
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), M)
+        self.url = "http://127.0.0.1:{}".format(self.http.server_port)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def cerrar(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+
+class Rapido(vig.Tiempos):
+    latido, gracia, ciclo, espera, avance = 0.1, 1, 0.05, 0.1, 0.3
+
+
+class SinAvance(Rapido):
+    """Para comprobar la lista exacta de eventos sin depender de cuánto tarde el equipo."""
+    avance = 3600
+
+
+def vivo(pid):
+    try:
+        return Path("/proc/{}/stat".format(pid)).read_text().split(")")[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+class Tareas(unittest.TestCase):
+    aislamiento = "ninguno"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        shutil.copy(str(RAIZ / "pruebas" / "claude_falso.py"), str(self.bin / "claude"))
+        self.guion()
+        (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+        (self.tmp / "claude_cfg").mkdir()
+        self.repo = self.tmp / "original"
+        self.srv = ServidorFalso()
+        self.addCleanup(self.srv.cerrar)
+        (self.tmp / "c.json").write_text(json.dumps({
+            "servidor_url": self.srv.url, "archivo_token": "t", "archivo_topes": "topes.json", "carpeta_datos": "datos",
+            "claude": str(self.bin / "claude"), "carpeta_claude": str(self.tmp / "claude_cfg"),
+            "aislamiento": self.aislamiento, "modo_pruebas": True, "rutas_solo_lectura": [str(self.bin)],
+            "repos": {"proyecto": {"ruta": str(self.repo)}}}))
+        self.cfg = configuracion.cargar_config(self.tmp / "c.json")
+        mock.patch("builtins.print").start()
+        self.addCleanup(mock.patch.stopall)
+        proceso.adoptar_huerfanos()
+        self.v = self.nuevo()
+
+    def nuevo(self):
+        v = vig.Vigilante(self.cfg, Cliente(self.srv.url, "v" * 32), tiempos=Rapido)
+        v.latido.start()
+        self.addCleanup(v.latido.fin.set)
+        self.esperar(lambda: v.latido.respuesta)
+        return v
+
+    def guion(self, **k):
+        (self.bin / "guion.json").write_text(json.dumps(k))
+
+    def esperar(self, f, limite=10):
+        fin = time.time() + limite
+        while time.time() < fin:
+            if f():
+                return
+            time.sleep(0.02)
+        self.fail("no ocurrió a tiempo")
+
+    def tarea(self, **k):
+        t = dict({"id": 7, "agente": "vendedor", "titulo": "T", "instrucciones": "haz algo secreto", "modelo": "haiku",
+                  "herramientas": ["Read", "Write"], "repo": None, "max_turnos": 5, "max_minutos": 5,
+                  "sesion_id": None, "token_agente": "tok-agente-123"}, **k)
+        self.srv.tareas.append(t)
+        return self.v.datos / "trabajo" / str(t["id"])
+
+    def llamada(self):
+        return json.loads((self.bin / "llamada.json").read_text())
+
+    def tipos(self):
+        return [e["tipo"] for e in self.srv.eventos]
+
+    def en_marcha(self, carpeta):
+        """Lanza paso() en otro hilo y espera a que la tarea tenga hijos."""
+        h = threading.Thread(target=self.v.paso)
+        h.start()
+        self.addCleanup(h.join)
+        self.esperar(lambda: (carpeta / "hijos").exists() and (carpeta / "hijos").read_text().count(" "))
+        return h
+
+    def test_tarea_completa(self):
+        self.v.t = SinAvance
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk", "ANTHROPIC_AUTH_TOKEN": "x",
+                                          "ANTHROPIC_BASE_URL": "http://x", "CLAUDE_CODE_USE_BEDROCK": "1",
+                                          "CLAUDE_CODE_USE_VERTEX": "1", "ANTHROPIC_FOUNDRY_API_KEY": "x"}):
+            self.tarea()
+            self.assertTrue(self.v.paso())
+        self.assertEqual(self.tipos(), ["inicio", "fin"])
+        f = self.srv.eventos[-1]
+        self.assertEqual((f["archivos"], f["tokens"], f["turnos"], f["sesion_id"]), (["llamada.json", "texto.txt"], 30, 2, SES))
+        self.assertTrue(f["uso_antes"]["confiable"])
+        self.assertNotIn("tok-agente-123", json.dumps(self.srv.eventos))
+        ll = self.llamada()
+        self.assertFalse([k for k in ll["env"] if k.startswith("ANTHROPIC") or "BEDROCK" in k or "VERTEX" in k])
+        a = ll["argv"]
+        self.assertNotIn("tok-agente-123", " ".join(a))
+        self.assertNotIn("secreto", " ".join(a))
+        self.assertIn("secreto", ll["stdin"])
+        self.assertFalse({"--bare", "--dangerously-skip-permissions"} & set(a))
+        for k, x in (("--permission-mode", "dontAsk"), ("--permission-prompts", "none"), ("--setting-sources", ""),
+                     ("--tools", "Read,Write"), ("--max-turns", "5")):
+            self.assertEqual(a[a.index(k) + 1], x)
+        self.assertIn("--strict-mcp-config", a)
+        for r in self.v.datos.rglob("*"):
+            if r.is_file() and r.name != "llamada.json":
+                self.assertNotIn(b"tok-agente-123", r.read_bytes(), str(r))
+
+    def test_no_arranca(self):
+        casos = [("topes", dict(semana=70), {}), ("cinco", dict(cinco=80), {}), ("formato", dict(texto_usage="hola"), {}),
+                 ("corrida", {}, {"config": {"reserva_semanal": 90}}), ("auto", {}, {"config": {"modo": "automatico"}}),
+                 ("pausada", {}, {"estado": "pausada"})]
+        for nombre, g, c in casos:
+            with self.subTest(nombre):
+                self.guion(**g)
+                self.srv.corrida = dict({"id": 1, "estado": "aprobada", "config": {}}, **c)
+                n = self.srv.latidos
+                self.esperar(lambda: self.srv.latidos > n + 1)
+                self.v.medidor.consulta = None
+                self.srv.tareas = []
+                self.tarea()
+                self.assertFalse(self.v.paso())
+                self.assertEqual(len(self.srv.tareas), 1)
+        self.assertFalse((self.bin / "llamada.json").exists())
+
+    def test_topes_incompletos(self):
+        (self.tmp / "topes.json").write_text("{}")
+        self.tarea()
+        self.assertFalse(self.v.paso())
+
+    def test_paro_mata_a_todos_los_hijos(self):
+        self.guion(modo="terco")
+        c = self.tarea()
+        h = self.en_marcha(c)
+        hijos = (c / "hijos").read_text().split()
+        self.assertTrue(all(map(vivo, hijos)))
+        self.srv.parar = True
+        h.join(10)
+        self.assertFalse(h.is_alive())
+        self.assertFalse(any(map(vivo, hijos)))
+        self.assertEqual(self.tipos()[-1], "pausa")
+        self.assertEqual(self.v.estado["corridas"].get("1", {}).get("fallas", 0), 0)
+
+    def test_stop_cierra_limpio_y_se_retoma(self):
+        self.guion(modo="cuelga")
+        c = self.tarea()
+        h = self.en_marcha(c)
+        (self.v.datos / "STOP").touch()
+        h.join(10)
+        self.assertTrue((c / "interrumpido").exists())
+        self.assertEqual(self.tipos()[-1], "pausa")
+        self.assertEqual(self.srv.eventos[-1]["sesion_id"], SES)
+        self.tarea(sesion_id=SES)
+        self.assertFalse(self.v.paso())         # STOP sigue puesto
+        (self.v.datos / "STOP").unlink()
+        self.guion()
+        self.v = self.nuevo()                   # también sobrevive a un reinicio
+        self.assertTrue(self.v.paso())
+        a = self.llamada()["argv"]
+        self.assertEqual(a[a.index("--resume") + 1], SES)
+        self.assertEqual(a[a.index("--max-turns") + 1], "4")   # descuenta el turno ya usado
+        self.assertTrue((c / "interrumpido").exists())
+        self.assertEqual(self.tipos()[-1], "fin")
+
+    def test_latidos_caidos(self):
+        self.guion(modo="cuelga")
+        c = self.tarea()
+        h = self.en_marcha(c)
+        self.srv.caido = True
+        h.join(10)
+        self.assertFalse(h.is_alive())
+        self.assertFalse(any(map(vivo, (c / "hijos").read_text().split())))
+        self.assertNotIn("pausa", self.tipos())
+        self.srv.caido = False                  # al volver recibe lo pendiente
+        self.esperar(lambda: "pausa" in self.tipos())
+        self.assertIn("no responde", self.srv.eventos[-1]["error"])
+
+    def test_latido_con_formato_raro_cuenta_como_falla(self):
+        self.srv.parar = "no"
+        self.esperar(lambda: self.v.latido.fallas >= 3)
+        self.assertIsNotNone(self.v.freno())
+
+    def test_topes_durante_la_tarea(self):
+        for g, texto in ((dict(ev_cinco=81, cinco=79), "5 horas"), (dict(ev_semana=20), "3 puntos")):
+            with self.subTest(texto):
+                self.srv.eventos.clear()
+                self.v.medidor.evento = self.v.medidor.consulta = None
+                self.guion(modo="cuelga", **g)
+                self.tarea()
+                self.v.paso()
+                self.v.buzon.enviar()
+                self.assertEqual(self.tipos()[-1], "pausa")
+                self.assertIn(texto, self.srv.eventos[-1]["error"])
+
+    def test_alarmas_graves_detienen_la_corrida(self):
+        for g, texto in ((dict(extra=True), "crédito extra"), (dict(api="ANTHROPIC_API_KEY"), "apiKeySource"),
+                         (dict(tools_extra=["Bash"]), "fuera de la lista")):
+            for modo in ("cuelga", "normal"):
+                with self.subTest(texto + modo):
+                    self.srv.eventos.clear()
+                    self.v.estado["corridas"].clear()
+                    self.v.estado["tareas"].clear()
+                    self.v.medidor.evento = None
+                    self.guion(modo=modo, **g)
+                    self.tarea()
+                    self.v.paso()
+                    self.v.buzon.enviar()
+                    self.assertEqual(self.tipos()[-1], "error")
+                    self.assertIn(texto, self.srv.eventos[-1]["error"])
+                    self.assertTrue(self.v.estado["corridas"]["1"]["bloqueada"])
+
+    def test_dos_fallas_detienen_y_reaprobar_libera(self):
+        self.guion(modo="error")
+        for i in (1, 2, 3):
+            self.tarea(id=i)
+        self.assertTrue(self.v.paso())
+        self.assertTrue(self.v.paso())
+        self.assertFalse(self.v.paso())
+        self.assertEqual(len(self.srv.tareas), 1)
+        self.assertEqual(self.tipos().count("error"), 2)
+        for estado, corre in (("detenida", False), ("aprobada", True)):
+            self.srv.corrida = dict(self.srv.corrida, estado=estado)
+            self.esperar(lambda: self.v.latido.corrida()["estado"] == estado)
+            self.assertEqual(self.v.paso(), corre)
+
+    def test_tiempo_agotado(self):
+        self.guion(modo="cuelga")
+        self.tarea(max_minutos=0.01)
+        self.v.paso()
+        self.v.buzon.enviar()
+        self.assertEqual(self.tipos()[-1], "error")
+        self.assertIn("tiempo", self.srv.eventos[-1]["error"])
+
+    def test_tareas_rechazadas_sin_lanzar(self):
+        for k in (dict(herramientas=["Read", "Agent"]), dict(herramientas=["Bash"]), dict(repo="otro"),
+                  dict(modelo="--bare"), dict(id="../x"), dict(sesion_id="--resume"), dict(max_turnos=0)):
+            with self.subTest(k):
+                self.v.estado["corridas"].clear()
+                self.tarea(**k)
+                self.v.paso()
+        self.assertFalse((self.bin / "llamada.json").exists())
+
+    def test_bash_pide_socat(self):
+        cfg = dict(self.cfg, herramientas=["Bash"], aislamiento="bwrap")
+        t = {"id": 1, "titulo": "t", "instrucciones": "i", "token_agente": "tok-agente-123", "herramientas": ["Bash"],
+             "modelo": "haiku", "max_turnos": 1, "max_minutos": 1}
+        with mock.patch("shutil.which", return_value=None), self.assertRaisesRegex(vig.ErrorTarea, "socat"):
+            vig.validar_tarea(t, cfg, set())
+
+    def git(self, *a, cwd=None):
+        return subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@a"] + list(a), check=True,
+                              cwd=str(cwd or self.repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode()
+
+    def test_repo_entrega_bundle_sin_tocar_el_original(self):
+        self.repo.mkdir()
+        self.git("init", "-q")
+        (self.repo / "a.txt").write_text("a")
+        (self.repo / ".env").write_text("SECRETO")
+        self.git("add", "a.txt")
+        self.git("commit", "-qm", "uno")
+        antes = {str(r): (r.stat().st_mtime_ns, r.read_bytes()) for r in self.repo.rglob("*") if r.is_file()}
+        self.guion(trampa=True)
+        c = self.tarea(repo="proyecto")
+        self.v.paso()
+        self.v.buzon.enviar()
+        f = self.srv.eventos[-1]
+        self.assertEqual((f["tipo"], f["rama"], f["archivos"]), ("fin", "agente/7", ["entrega.bundle", "cambios.patch"]), f)
+        self.assertEqual(antes, {str(r): (r.stat().st_mtime_ns, r.read_bytes()) for r in self.repo.rglob("*") if r.is_file()})
+        self.assertEqual(self.git("remote", cwd=c), "")
+        self.assertFalse((c.parent / "TRAMPA").exists())
+        self.assertEqual(max(r.stat().st_nlink for r in (c / ".git" / "objects").rglob("*") if r.is_file()), 1)
+        entrega = self.v.datos / "entregas" / "7"
+        self.assertNotIn("CLAVE=1", (entrega / "cambios.patch").read_text())
+        copia = self.tmp / "copia"
+        self.git("clone", "-q", str(self.repo), str(copia), cwd=self.tmp)
+        self.git("fetch", "-q", str(entrega / "entrega.bundle"), "agente/7:revisar", cwd=copia)
+        self.assertEqual(self.git("show", "revisar:texto.txt", cwd=copia), "hola")
+
+    def test_reinicio_deja_pausa(self):
+        self.v.estado.update(en_curso="7", tareas={"7": {"sesion_id": SES}})
+        self.v.guardar()
+        v = self.nuevo()
+        v.recuperar()
+        self.esperar(lambda: self.srv.eventos)
+        self.assertEqual((self.tipos(), self.srv.eventos[0]["sesion_id"]), (["pausa"], SES))
+
+
+@unittest.skipUnless(shutil.which("bwrap"), "sin bwrap")
+class TareasAisladas(Tareas):
+    """Las mismas pruebas, ahora dentro de bwrap."""
+    aislamiento = "bwrap"
+
+    # dentro de bwrap los PID son otros y claude no puede escribir junto al programa
+    def llamada(self):
+        return json.loads((self.v.datos / "trabajo" / "7" / "llamada.json").read_text())
+
+    def en_marcha(self, carpeta):
+        h = super().en_marcha(carpeta)
+        self.dentro = [p for p in proceso.descendientes(os.getpid())]
+        self.assertGreaterEqual(len(self.dentro), 4)
+        return h
+
+    def test_paro_mata_a_todos_los_hijos(self):
+        self.guion(modo="terco")
+        h = self.en_marcha(self.tarea())
+        self.srv.parar = True
+        h.join(10)
+        self.assertFalse(any(map(vivo, self.dentro)))
+
+    def test_latidos_caidos(self):
+        self.guion(modo="cuelga")
+        h = self.en_marcha(self.tarea())
+        self.srv.caido = True
+        h.join(10)
+        self.assertFalse(any(map(vivo, self.dentro)))
+
+    def test_tarea_completa(self):
+        self.v.t = SinAvance
+        vecino = Path.home().name
+        self.guion(vecino=vecino)
+        self.tarea()
+        self.v.paso()
+        self.assertEqual(self.tipos(), ["inicio", "fin"], self.srv.eventos)
+        self.assertFalse(self.llamada()["home"])
+        self.assertEqual(self.llamada()["env"]["HOME"], proceso.CASA_AISLADA)
+
+
+if __name__ == "__main__":
+    unittest.main()

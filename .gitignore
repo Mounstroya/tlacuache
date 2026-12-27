@@ -1,0 +1,10 @@
+.env
+*.db
+*.db-*
+node_modules/
+dist/
+__pycache__/
+topes.json
+config.local.*
+datos/
+servidor/capturas/

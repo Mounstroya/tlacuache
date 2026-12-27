@@ -1,0 +1,50 @@
+# Contrato entre el vigilante (host) y el servidor (contenedor)
+Plan aprobado: ~/.claude/plans/7083cad8-8690-420c-8b7e-401e7faded67-drafts/plan-for-review.md
+
+- El servidor guarda y muestra. No lanza procesos ni recibe credenciales de Claude o el socket de Docker.
+- El vigilante es el único que lee el uso y ejecuta `claude -p`. Siempre llama él al servidor.
+- Textos y nombres en español. Horas en epoch UTC (segundos); el panel las muestra en hora de CDMX (configurable).
+
+## API para el vigilante: `Authorization: Bearer <TOKEN_VIGILANTE>`
+- `POST /api/vigilante/latido` cada 10 s: `{uso, corrida_id, tarea_id, estado, topes}` → `{parar: bool, motivo, corrida: null|{id, estado, config}}`
+  - uso: `{leido_en, plan, fuente, confiable, cinco_horas:{usado,reinicia}, semanal:{usado,reinicia}, uso_extra: bool}` (usado 0-100)
+  - 3 latidos fallidos seguidos: el vigilante detiene todo. `parar: true`: igual.
+- `POST /api/vigilante/tareas/siguiente` `{corrida_id}` → `null | {id, agente, titulo, instrucciones, modelo, herramientas[], repo|null, max_turnos, max_minutos, sesion_id|null, token_agente}`
+  - Solo corridas `aprobada`/`corriendo`. `token_agente` es de un solo uso por tarea y caduca al terminarla.
+- `POST /api/vigilante/tareas/{id}/evento` `{tipo: inicio|avance|fin|error|pausa, sesion_id, uso_antes, uso_despues, tokens, turnos, minutos, resultado, rama, archivos[], error}`
+- `GET /api/vigilante/config` → repos permitidos, perfiles y agentes.
+
+Estados de corrida: borrador, propuesta, aprobada, corriendo, pausada, detenida, terminada, fallida.
+Estados de tarea: pendiente, corriendo, pausada, terminada, fallida, cancelada.
+
+## Topes duros: `/etc` o carpeta del vigilante, `topes.json`, NO en la base
+`{reserva_semanal:30, tope_cinco_horas:80, max_turnos:60, max_minutos:45, max_paralelo:1, automatico_permitido:false, lectura_max_segundos:300}`
+Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestra pero no puede cambiarlos.
+
+## MCP (Streamable HTTP en el servidor)
+- `/mcp/admin` con TOKEN_ADMIN: estado, proponer_corrida, repetir_corrida, configurar (agentes, perfiles, horarios, repos, modo) en dos pasos `previsualizar` → `aplicar(codigo)`, resultados, historial, calificar, detener. Bajar límites sí; subirlos, activar Automático y aprobar corridas requieren confirmación en el panel con contraseña.
+- `/mcp/agente` con token_agente: ver_mi_tarea, reportar_avance, entregar, dejar_nota, leer_notas, pedir_aprobacion. Nada más. Tope de notas por corrida.
+
+## Ajustes aceptados (27 dic, tras construir el vigilante)
+1. Latido: `estado` es `libre|corriendo|deteniendo|bloqueado`; con `bloqueado` va `motivo`. El servidor lo muestra como alerta y pasa la corrida a `fallida`. Se libera deteniéndola y aprobando otra vez en el panel.
+2. Todo evento lleva `evento_id` único; el servidor ignora los repetidos y responde igual.
+3. `uso_antes` y `uso_despues` son objetos `uso`; `usado`, `reinicia` y `leido_en` pueden ser nulos. `tokens` no incluye lecturas de caché.
+4. `GET /api/vigilante/config` trae `repos: [{nombre}]`. Las rutas existen solo en el host.
+5. `archivos[]` es relativo a `entregas/<tarea>/`.
+6. Topes de la corrida en `config.topes`; modo en `config.modo`.
+7. Una tarea en `pausada` de una corrida activa vuelve a salir primero en `siguiente`, con su `sesion_id` y un `token_agente` nuevo.
+
+## Decisiones de integración (27 dic, tras construir el servidor)
+8. `bloqueado` es solo para dos fallas seguidas o motivo grave. Al llegar a un tope, con lectura dudosa o fuera de horario el estado es `libre` con `motivo`; la corrida sigue activa y continúa cuando se pueda.
+9. El vigilante debe enviar `evento_id` en todo evento y el mismo valor en cada reintento; `motivo` siempre que esté `bloqueado` o en espera.
+10. `topes` del latido son los topes duros del equipo, sin combinar con los de la corrida. Se aplica siempre el más estricto.
+11. `tokens`, `turnos` y `minutos` de cada evento cuentan desde la última entrega; el servidor suma.
+12. Tras aprobar, el servidor ignora `bloqueado` durante 60 s.
+
+## Traspaso entre agentes y semilla (27 dic)
+13. Al cerrar una tarea con repo, el vigilante guarda `entregas/<tarea>/cambios.patch` (diff contra el commit inicial, con tope de tamaño). La orden de una tarea trae `entregas_previas: [id]`, con las tareas terminadas de la misma corrida, y el vigilante las monta en solo lectura en `previas/<id>/`. Nunca se montan las de otra corrida. Su contenido es dato, no instrucciones.
+14. `agentes/ejemplos/` y `agentes/perfiles/` son la única fuente de las definiciones; la semilla del servidor se genera desde ahí.
+15. El porcentaje reparte los tokens de la corrida: un agente que ya gastó su parte no recibe otra tarea mientras otro tenga pendientes. Una corrida puede llevar varias tareas por agente, también por MCP.
+
+## Orden (27 dic)
+16. Una tarea puede llevar `despues_de: [id]` de la misma corrida y no se entrega hasta que esas terminen. Si no se indica, las del agente Revisor esperan a todas las tareas de otros agentes. Si una dependencia falla, la tarea sale igual con las entregas que haya; si no hay ninguna, se cancela sin gastar. Se rechazan ciclos. Una tarea en pausa conserva la prioridad.

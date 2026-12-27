@@ -1,0 +1,149 @@
+"""SQLite en modo WAL. Una conexión por operación; las escrituras toman el candado desde el inicio."""
+import json
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS ajustes(clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agentes(
+  id TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT NOT NULL DEFAULT '',
+  instrucciones TEXT NOT NULL, modelo TEXT NOT NULL, herramientas TEXT NOT NULL,
+  max_turnos INTEGER NOT NULL, max_minutos INTEGER NOT NULL, activo INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS perfiles(
+  id TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT NOT NULL DEFAULT '',
+  agentes TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS repos(
+  nombre TEXT PRIMARY KEY, activo INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS corridas(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, objetivo TEXT NOT NULL, perfil TEXT NOT NULL,
+  estado TEXT NOT NULL CHECK(estado IN
+    ('borrador','propuesta','aprobada','corriendo','pausada','detenida','terminada','fallida')),
+  config TEXT NOT NULL, origen TEXT NOT NULL, repetida_de INTEGER, motivo TEXT NOT NULL DEFAULT '',
+  creada INTEGER NOT NULL, aprobada INTEGER, activada INTEGER,
+  iniciada INTEGER, terminada INTEGER);
+CREATE TABLE IF NOT EXISTS tareas(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL REFERENCES corridas(id),
+  orden INTEGER NOT NULL, agente TEXT NOT NULL, titulo TEXT NOT NULL, encargo TEXT NOT NULL DEFAULT '',
+  rol TEXT NOT NULL, modelo TEXT NOT NULL, herramientas TEXT NOT NULL, repo TEXT,
+  max_turnos INTEGER NOT NULL, max_minutos INTEGER NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'pendiente' CHECK(estado IN
+    ('pendiente','corriendo','pausada','terminada','fallida','cancelada')),
+  sesion_id TEXT, token_hash TEXT UNIQUE, token_caduca INTEGER, entregas INTEGER NOT NULL DEFAULT 0,
+  uso_antes TEXT, uso_despues TEXT, consumo_semanal REAL NOT NULL DEFAULT 0,
+  previo TEXT NOT NULL DEFAULT '{}', despues_de TEXT,
+  tokens INTEGER NOT NULL DEFAULT 0, turnos INTEGER NOT NULL DEFAULT 0, minutos REAL NOT NULL DEFAULT 0,
+  entrega TEXT, resultado TEXT, rama TEXT, archivos TEXT NOT NULL DEFAULT '[]', error TEXT,
+  calificacion INTEGER CHECK(calificacion BETWEEN 1 AND 5), comentario TEXT NOT NULL DEFAULT '',
+  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER);
+CREATE INDEX IF NOT EXISTS tareas_corrida ON tareas(corrida_id, orden);
+CREATE TABLE IF NOT EXISTS notas(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
+  agente TEXT NOT NULL, texto TEXT NOT NULL, creada INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pedidos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
+  agente TEXT NOT NULL, texto TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'pendiente' CHECK(estado IN ('pendiente','aprobado','rechazado')),
+  respuesta TEXT NOT NULL DEFAULT '', creado INTEGER NOT NULL, resuelto INTEGER);
+CREATE TABLE IF NOT EXISTS cambios(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, cambio TEXT NOT NULL, resumen TEXT NOT NULL,
+  razones TEXT NOT NULL, codigo_hash TEXT UNIQUE, caduca INTEGER,
+  estado TEXT NOT NULL CHECK(estado IN ('previsualizado','espera_panel','aplicado','rechazado','caducado')),
+  creado INTEGER NOT NULL, resuelto INTEGER);
+CREATE TABLE IF NOT EXISTS eventos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER, tarea_id INTEGER, actor TEXT NOT NULL,
+  tipo TEXT NOT NULL, texto TEXT NOT NULL DEFAULT '', creado INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS eventos_corrida ON eventos(corrida_id, id);
+CREATE TABLE IF NOT EXISTS eventos_vistos(
+  evento_id TEXT PRIMARY KEY, tarea_id INTEGER NOT NULL, respuesta TEXT NOT NULL, creado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sesiones(
+  token_hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, creada INTEGER NOT NULL, vista INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, creado INTEGER NOT NULL);
+"""
+
+LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,
+                     "max_minutos": 45, "tope_notas": 20}
+
+
+def ahora() -> int:
+    return int(time.time())
+
+
+class Base:
+    def __init__(self, carpeta: str):
+        Path(carpeta).mkdir(parents=True, exist_ok=True)
+        self.ruta = os.path.join(carpeta, "agentes.db")
+        con = self._abrir()
+        try:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.executescript(ESQUEMA)
+            if "despues_de" not in {f["name"] for f in con.execute("PRAGMA table_info(tareas)")}:
+                con.execute("ALTER TABLE tareas ADD COLUMN despues_de TEXT")
+        finally:
+            con.close()
+        with self.escribir() as con:
+            self._sembrar(con)
+
+    def _abrir(self):
+        con = sqlite3.connect(self.ruta, timeout=10, isolation_level=None, check_same_thread=False)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys=ON")
+        con.execute("PRAGMA synchronous=NORMAL")
+        return con
+
+    @contextmanager
+    def leer(self):
+        con = self._abrir()
+        try:
+            con.execute("BEGIN")
+            yield con
+        finally:
+            con.close()
+
+    @contextmanager
+    def escribir(self):
+        con = self._abrir()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            yield con
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+        finally:
+            con.close()
+
+    def _sembrar(self, con):
+        """Solo la primera vez: después manda lo que haya en la base."""
+        if ajuste(con, "sembrada"):
+            return
+        semilla = json.loads((Path(__file__).parent / "semilla.json").read_text("utf-8"))
+        for a in semilla["agentes"]:
+            con.execute("INSERT INTO agentes VALUES(?,?,?,?,?,?,?,?,1)", (
+                a["id"], a["nombre"], a["descripcion"], a["instrucciones"], a["modelo"],
+                json.dumps(a["herramientas"], ensure_ascii=False), a["max_turnos"], a["max_minutos"]))
+        for p in semilla["perfiles"]:
+            con.execute("INSERT INTO perfiles VALUES(?,?,?,?,1)", (
+                p["id"], p["nombre"], p["descripcion"], json.dumps(p["agentes"], ensure_ascii=False)))
+        guardar_ajuste(con, "limites", LIMITES_INICIALES)
+        guardar_ajuste(con, "modo", "manual")
+        guardar_ajuste(con, "horario", None)
+        guardar_ajuste(con, "sembrada", True)
+
+
+def ajuste(con, clave, defecto=None):
+    f = con.execute("SELECT valor FROM ajustes WHERE clave=?", (clave,)).fetchone()
+    return json.loads(f["valor"]) if f else defecto
+
+
+def guardar_ajuste(con, clave, valor):
+    con.execute("INSERT INTO ajustes VALUES(?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor",
+                (clave, json.dumps(valor, ensure_ascii=False)))
+
+
+def registrar(con, actor, tipo, texto="", corrida_id=None, tarea_id=None):
+    con.execute("INSERT INTO eventos(corrida_id,tarea_id,actor,tipo,texto,creado) VALUES(?,?,?,?,?,?)",
+                (corrida_id, tarea_id, actor, tipo, str(texto)[:4000], ahora()))

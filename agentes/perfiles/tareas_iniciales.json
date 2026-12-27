@@ -1,0 +1,42 @@
+{
+  "ventas": {
+    "objetivo": "Conseguir más conversaciones de venta sobre [PRODUCTO] con [PÚBLICO]. Funciones confirmadas: [LISTA]. Acción final: [CONTACTO].",
+    "encargos": {
+      "producto": "Elige el problema de ese público que mejor resuelve el producto y explica en una página cómo ofrecerlo.",
+      "vendedor": "Escribe 3 publicaciones y 1 mensaje de seguimiento a partir del problema elegido. Sin precios.",
+      "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Busca promesas y datos sin respaldo en las publicaciones y el mensaje."
+    }
+  },
+  "videos": {
+    "objetivo": "Un video vertical de 25 segundos sobre [FUNCIÓN] de [PRODUCTO] para [PÚBLICO]. Funciones confirmadas: [LISTA]. Acción final: [CONTACTO].",
+    "encargos": {
+      "videos": "Prepara el guion, la voz y la lista de material de un solo video.",
+      "vendedor": "Escribe 2 textos para acompañar el video, con el mismo gancho y sin promesas nuevas.",
+      "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Comprueba que los tiempos sumen y que todo lo mostrado esté en la lista de funciones confirmadas."
+    }
+  },
+  "codigo": {
+    "objetivo": "Corregir [FALLA] o mejorar [PARTE] en [REPO]. Queda bien cuando [COMPROBACIÓN].",
+    "requiere_repo": [
+      "programador",
+      "revisor"
+    ],
+    "encargos": {
+      "programador": "Reproduce el problema con una prueba, haz el cambio más pequeño y corre las pruebas relacionadas.",
+      "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Tu copia es la versión original, sin el cambio: compara las líneas que informó el Programador con ese código. Di qué no pudiste ver."
+    }
+  },
+  "mixto": {
+    "objetivo": "Vender más [PRODUCTO] a [PÚBLICO] y quitar un estorbo que les afecta. Funciones confirmadas: [LISTA]. Acción final: [CONTACTO].",
+    "requiere_repo": [
+      "programador"
+    ],
+    "encargos": {
+      "producto": "Elige un problema del público para la venta y una mejora pequeña del sistema que ayude con ese mismo problema.",
+      "vendedor": "Escribe 2 publicaciones y 1 mensaje de seguimiento sobre ese problema. Sin precios.",
+      "videos": "Prepara el guion de un video de 25 segundos con el mismo mensaje.",
+      "programador": "Haz solo la mejora elegida, con su prueba. Si no quedó clara o es grande, termina como bloqueado.",
+      "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Da prioridad a promesas sin respaldo en ventas y video; después, a las pruebas del cambio."
+    }
+  }
+}

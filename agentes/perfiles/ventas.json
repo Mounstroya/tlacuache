@@ -1,0 +1,19 @@
+{
+  "id": "ventas",
+  "nombre": "Ventas",
+  "descripcion": "Propuestas, mensajes y publicaciones en borrador, con revisión.",
+  "agentes": [
+    {
+      "agente": "producto",
+      "porcentaje": 15
+    },
+    {
+      "agente": "vendedor",
+      "porcentaje": 60
+    },
+    {
+      "agente": "revisor",
+      "porcentaje": 25
+    }
+  ]
+}

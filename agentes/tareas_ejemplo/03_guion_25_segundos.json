@@ -1,0 +1,12 @@
+{
+  "agente": "videos",
+  "titulo": "Guion de 25 segundos",
+  "encargo": "Producto ficticio: Agenda Colibrí, una agenda de citas para talleres de bicicletas. Funciones confirmadas: 1) registrar citas, 2) ver las citas del día, 3) marcar una cita como entregada. No tiene recordatorios ni cobros. Prepara el guion de un video vertical de 25 segundos para dueños que apuntan citas en una libreta. Acción final: «Pide una demostración».",
+  "requiere_repo": false,
+  "comprobar": [
+    "Existen guion.md, voz.json y publicacion.md.",
+    "Los tiempos van de 0 a 25 sin huecos.",
+    "La voz tiene entre 50 y 70 palabras.",
+    "voz.json abre como JSON y tiene las mismas frases que guion.md."
+  ]
+}

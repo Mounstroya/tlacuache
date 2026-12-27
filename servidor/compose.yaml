@@ -1,0 +1,45 @@
+name: tlacuache
+
+services:
+  servidor:
+    build:
+      context: .
+      target: final
+    image: tlacuache-servidor:local
+    init: true
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - datos:/datos
+    ports:
+      - "${IP_PUBLICA:-127.0.0.1}:${PUERTO:-8710}:8000"
+    environment:
+      TOKEN_VIGILANTE: ${TOKEN_VIGILANTE:?Falta TOKEN_VIGILANTE en .env}
+      TOKEN_ADMIN: ${TOKEN_ADMIN:?Falta TOKEN_ADMIN en .env}
+      PANEL_CLAVE_HASH: ${PANEL_CLAVE_HASH:?Falta PANEL_CLAVE_HASH en .env}
+      IP_PUBLICA: ${IP_PUBLICA:-127.0.0.1}
+      HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
+      COOKIE_SEGURA: ${COOKIE_SEGURA:-}
+      ZONA_HORARIA: ${ZONA_HORARIA:-America/Mexico_City}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 400m
+    memswap_limit: 400m
+    cpus: 0.75
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+    networks: [red]
+
+volumes:
+  datos:
+
+networks:
+  red:
+    ipam:
+      config:
+        - subnet: ${SUBRED:?Falta SUBRED en .env, por ejemplo una /24 privada libre}
