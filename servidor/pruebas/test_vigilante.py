@@ -196,11 +196,53 @@ def test_eventos_invalidos(m):
     m.vig("/tareas/siguiente", 404, corrida_id=9999)
 
 
-def test_solo_una_corrida_activa_y_sin_saltos_de_estado(m):
+def test_la_fila_va_una_por_una_y_en_orden(m):
+    a, t = m.tarea_en_marcha()
+    b, c = m.corrida_aprobada(), m.corrida_aprobada()
+    assert [x["id"] for x in m.panel("GET", "/resumen")["fila"]] == [b, c] and estado(m, b)["en_fila"]
+    assert m.latido(a, t["id"])["corrida"]["id"] == a
+    assert m.vig("/tareas/siguiente", corrida_id=b) is None
+    m.panel("POST", f"/corridas/{a}/pausar")
+    assert m.latido(a, t["id"])["parar"] is True and estado(m, b)["en_fila"]  # todavía se cierra la tarea de la otra
+    m.vig(f"/tareas/{t['id']}/evento", tipo="pausa")
+    assert m.latido(a)["corrida"]["id"] == b and not estado(m, b)["en_fila"] and estado(m, c)["en_fila"]
+    m.panel("POST", f"/corridas/{a}/reanudar")
+    with m.base.escribir() as con:  # se reanudó después de aprobar la otra
+        con.execute("UPDATE corridas SET aprobada=aprobada+1 WHERE id=?", (a,))
+    assert [x["id"] for x in m.panel("GET", "/resumen")["fila"]] == [c, a]
+    assert m.vig("/tareas/siguiente", corrida_id=b)
+    m.panel("POST", "/stop")
+    assert {estado(m, x)["estado"] for x in (a, b, c)} == {"detenida"}
+
+
+def test_un_bloqueo_pausa_la_fila(m):
+    a, t = m.tarea_en_marcha()
+    b = m.corrida_aprobada()
+    m.vig(f"/tareas/{t['id']}/evento", tipo="pausa")
+    with m.base.escribir() as con:
+        con.execute("UPDATE corridas SET activada=activada-120 WHERE id=?", (a,))
+    m.latido(a, None, estado="bloqueado", motivo="Dos fallas seguidas")
+    m.latido(a)
+    assert estado(m, a)["estado"] == "fallida" and estado(m, b)["estado"] == "pausada"
+    m.panel("POST", f"/corridas/{b}/reanudar")
+    assert m.latido()["corrida"]["id"] == b
+
+
+def test_no_empieza_cerca_del_tope_de_cinco_horas(m):
+    cid, t = m.tarea_en_marcha()
+    assert m.latido(cid, t["id"], uso=uso(cinco=75))["parar"] is False  # la que ya corre sigue
+    m.vig(f"/tareas/{t['id']}/evento", tipo="fin", resultado="Listo")
+    m.latido(cid, uso=uso(cinco=70))
+    assert m.vig("/tareas/siguiente", corrida_id=cid) is None
+    assert "Continúa sola cuando se reinicie, a las" in estado(m, cid)["motivo"]
+    m.latido(cid, uso=uso(cinco=1))
+    assert m.vig("/tareas/siguiente", corrida_id=cid)["agente"] == "revisor"
+
+
+def test_sin_saltos_de_estado(m):
     m.latido()
     a = m.corrida_aprobada()
     b = m.panel("POST", "/corridas", 201, objetivo="Dos", perfil="ventas")["id"]
-    m.panel("POST", f"/corridas/{b}/aprobar", 409, clave=CLAVE)
     m.panel("POST", f"/corridas/{a}/aprobar", 409, clave=CLAVE)
     m.panel("POST", f"/corridas/{a}/rechazar", 409)
     assert m.panel("POST", f"/corridas/{b}/rechazar")["rechazada"] is True

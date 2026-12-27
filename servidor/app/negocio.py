@@ -9,6 +9,9 @@ from .db import ahora, ajuste, guardar_ajuste, registrar
 from .seguridad import huella
 
 VIVAS = ("aprobada", "corriendo")
+ACTIVA = "estado IN ('aprobada','corriendo') AND activada IS NOT NULL"
+EN_FILA = "estado='aprobada' AND activada IS NULL"
+MARGEN_ARRANQUE = 10     # puntos antes del tope de 5 horas desde los que ya no se empieza otra tarea
 ESPERA_REPORTE = 90      # segundos antes de dar por perdida una tarea que el vigilante ya no menciona
 MAX_ENTREGAS = 3
 GRACIA_BLOQUEO = 60       # tras aprobar, el vigilante tarda unos latidos en soltar su bloqueo anterior
@@ -115,6 +118,10 @@ def validar_horario(h):
     return {"desde": h["desde"], "hasta": h["hasta"]}
 
 
+def _a_las(cfg, momento):
+    return f", a las {datetime.fromtimestamp(momento, ZoneInfo(cfg.zona_horaria)):%H:%M}" if momento else ""
+
+
 def motivo_para_no_iniciar(con, cfg, corrida_cfg):
     """None si se puede entregar una tarea. El vigilante revisa lo mismo por su cuenta."""
     v = vigilante(con)
@@ -137,8 +144,10 @@ def motivo_para_no_iniciar(con, cfg, corrida_cfg):
         return "La lectura del uso está incompleta."
     if semanal >= 100 - lim["reserva_semanal"]:
         return f"Se llegó a la reserva semanal de {lim['reserva_semanal']:g}%."
-    if cinco >= lim["tope_cinco_horas"]:
-        return f"Se llegó al tope de {lim['tope_cinco_horas']:g}% en 5 horas."
+    if cinco >= lim["tope_cinco_horas"] - MARGEN_ARRANQUE:
+        # Se empieza con margen para que la tarea no se corte a medias; la que ya corre sigue hasta el tope.
+        return (f"Tu ventana de 5 horas pasó de {lim['tope_cinco_horas'] - MARGEN_ARRANQUE:g}%. "
+                f"Continúa sola cuando se reinicie{_a_las(cfg, uso['cinco_horas'].get('reinicia'))}.")
     if not en_horario(cfg, corrida_cfg.get("horario")):
         h = corrida_cfg["horario"]
         return f"Fuera del horario de la corrida ({h['desde']} a {h['hasta']})."
@@ -374,10 +383,27 @@ def repetir_corrida(con, cfg, cid, origen):
     return crear_corrida(con, cfg, conf, origen, repetida_de=cid)
 
 
-def _exigir_unica(con, cid):
-    otra = con.execute("SELECT id FROM corridas WHERE estado IN ('aprobada','corriendo') AND id<>?", (cid,)).fetchone()
-    if otra:
-        raise ErrorNegocio(f"Ya hay una corrida activa (#{otra['id']}). Va una a la vez.")
+def _turno(con, cid):
+    """Cuándo se activa: ahora, o None si le toca esperar en la fila. Va una a la vez."""
+    ocupado = con.execute(f"SELECT 1 FROM corridas WHERE ({ACTIVA} OR {EN_FILA}) AND id<>?", (cid,)).fetchone() \
+        or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone()
+    return None if ocupado else ahora()
+
+
+def _avanzar_fila(con):
+    """Activa la aprobada más antigua cuando ya no corre nada. No aprueba: solo da el turno."""
+    if paro(con)["activo"] or con.execute(f"SELECT 1 FROM corridas WHERE {ACTIVA}").fetchone() \
+            or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
+        return
+    c = con.execute(f"SELECT id FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id LIMIT 1").fetchone()
+    if c:
+        con.execute("UPDATE corridas SET activada=? WHERE id=?", (ahora(), c["id"]))
+        registrar(con, "sistema", "corrida_en_turno", "", c["id"])
+
+
+def _pausar_fila(con, motivo):
+    for c in con.execute(f"SELECT id FROM corridas WHERE {EN_FILA}").fetchall():
+        pausar_corrida(con, c["id"], "sistema", motivo)
 
 
 def paro(con):
@@ -395,9 +421,8 @@ def aprobar_corrida(con, cid):
     if c["estado"] not in ("borrador", "propuesta"):
         raise ErrorNegocio(f"Una corrida {c['estado']} no se puede aprobar.")
     _exigir_sin_paro(con)
-    _exigir_unica(con, cid)
     con.execute("UPDATE corridas SET estado='aprobada', aprobada=?, activada=?, motivo='' WHERE id=?",
-                (ahora(), ahora(), cid))
+                (ahora(), _turno(con, cid), cid))
     registrar(con, "panel", "corrida_aprobada", "", cid)
 
 
@@ -429,8 +454,8 @@ def reanudar_corrida(con, cid):
                        (cid,)).fetchone():
         raise ErrorNegocio("Ya no le quedan tareas. Puedes repetirla.")
     _exigir_sin_paro(con)
-    _exigir_unica(con, cid)
-    con.execute("UPDATE corridas SET estado='aprobada', activada=?, motivo='', terminada=NULL WHERE id=?", (ahora(), cid))
+    con.execute("UPDATE corridas SET estado='aprobada', aprobada=?, activada=?, motivo='', terminada=NULL WHERE id=?",
+                (ahora(), _turno(con, cid), cid))
     registrar(con, "panel", "corrida_reanudada", "", cid)
 
 
@@ -488,7 +513,7 @@ def _cancelar_sin_entregas(con, cid):
 def recibir_latido(con, cfg, datos):
     anterior = vigilante(con)
     uso = datos.get("uso")
-    activa = con.execute("SELECT * FROM corridas WHERE estado IN ('aprobada','corriendo')").fetchone()
+    activa = con.execute(f"SELECT * FROM corridas WHERE {ACTIVA}").fetchone()
     estado_v, motivo_v = datos.get("estado"), (datos.get("motivo") or "")[:1000]
     if estado_v == "bloqueado" and activa and activa["id"] == datos.get("corrida_id") \
             and ahora() - activa["activada"] < GRACIA_BLOQUEO:
@@ -504,13 +529,15 @@ def recibir_latido(con, cfg, datos):
         if t["id"] != datos.get("tarea_id"):
             _soltar(con, t, PERDIDA)
 
-    activa = con.execute("SELECT * FROM corridas WHERE estado IN ('aprobada','corriendo')").fetchone()
+    _avanzar_fila(con)
+    activa = con.execute(f"SELECT * FROM corridas WHERE {ACTIVA}").fetchone()
     suya = bool(activa) and activa["id"] == datos.get("corrida_id")
     if estado_v == "bloqueado" and suya:
         # Las tareas sin hacer se conservan: al aprobarla otra vez en el panel, continúa.
         m = "El vigilante se bloqueó" + (f": {motivo_v}" if motivo_v else "")
         con.execute("UPDATE corridas SET estado='fallida', motivo=?, terminada=? WHERE id=?", (m, ahora(), activa["id"]))
         registrar(con, "vigilante", "corrida_fallida", m, activa["id"])
+        _pausar_fila(con, f"La corrida #{activa['id']} se bloqueó. Revísala y reanuda esta cuando quieras.")
         activa = None
     elif estado_v == "libre" and suya and datos.get("tarea_id") is None:
         # En espera (tope, lectura dudosa, horario): la corrida sigue activa y solo se explica por qué no avanza.
@@ -573,7 +600,7 @@ def elegir_tarea(con, cid, conf):
 
 def siguiente_tarea(con, cfg, cid):
     c = fila_corrida(con, cid)
-    if c["estado"] not in VIVAS or paro(con)["activo"]:
+    if c["estado"] not in VIVAS or c["activada"] is None or paro(con)["activo"]:
         return None
     if con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
         return None
@@ -816,6 +843,7 @@ def ver_corrida(con, c, detalle=True):
     d = {k: c[k] for k in ("id", "objetivo", "perfil", "estado", "origen", "repetida_de", "motivo", "creada",
                            "aprobada", "iniciada", "terminada")}
     d["config"] = j(c["config"])
+    d["en_fila"] = c["estado"] == "aprobada" and c["activada"] is None
     d["rechazada"] = c["estado"] == "detenida" and not c["aprobada"]
     r = con.execute("SELECT COUNT(*) total, SUM(estado='terminada') hechas, AVG(calificacion) nota, SUM(tokens) tokens, "
                     "SUM(minutos) minutos, SUM(consumo_semanal) consumo FROM tareas WHERE corrida_id=?", (c["id"],)).fetchone()
@@ -873,7 +901,7 @@ def catalogo(con):
 
 def resumen(con, cfg):
     v = vigilante(con)
-    actual = con.execute("SELECT * FROM corridas WHERE estado IN ('aprobada','corriendo','pausada') "
+    actual = con.execute(f"SELECT * FROM corridas WHERE ({ACTIVA}) OR estado='pausada' "
                          "ORDER BY estado='pausada', id DESC LIMIT 1").fetchone()
     if not actual:  # recién detenida y todavía cerrando
         actual = con.execute("SELECT c.* FROM corridas c JOIN tareas t ON t.corrida_id=c.id "
@@ -895,6 +923,9 @@ def resumen(con, cfg):
             {**{k: t[k] for k in ("id", "agente", "titulo", "estado", "error")}, "espera_a": espera[t["id"]]}
             for t in tareas]}
         if actual else None,
+        "margen_arranque": MARGEN_ARRANQUE,
+        "fila": [ver_corrida(con, c, False) for c in con.execute(
+            f"SELECT * FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id")],
         "propuestas": [ver_corrida(con, c, False) for c in con.execute(
             "SELECT * FROM corridas WHERE estado IN ('borrador','propuesta') ORDER BY id DESC LIMIT 20")],
         "pedidos": [dict(p) for p in con.execute("SELECT * FROM pedidos WHERE estado='pendiente' ORDER BY id LIMIT 50")],

@@ -59,7 +59,18 @@ function Calificar({ t, onListo }) {
   )
 }
 
-export function Detalle({ id, recargar, parado }) {
+/** Qué va a pasar al aprobar o reanudar: arrancar, entrar a la fila o esperar a que se reinicie la ventana. */
+function Turno({ c, r }) {
+  if (!r) return null
+  const delante = [r.corrida, ...r.fila].filter((x) => x && x.id !== c.id && ['aprobada', 'corriendo'].includes(x.estado))
+  const cinco = r.uso?.cinco_horas
+  const arranque = Math.min(c.config.topes.tope_cinco_horas, r.limites_efectivos.tope_cinco_horas) - r.margen_arranque
+  if (delante.length) return <p>Entra a la fila: empieza sola cuando {delante.length === 1 ? `termine la #${delante[0].id}` : `terminen las ${delante.length} que van antes`}.</p>
+  if (cinco?.usado >= arranque) return <p>Tu ventana de 5 horas va en {numero(cinco.usado)}%. Empieza sola cuando se reinicie{cinco.reinicia ? `: ${fecha(cinco.reinicia)}` : ''}.</p>
+  return null
+}
+
+export function Detalle({ id, recargar, parado, r }) {
   const [c, setC] = useState(null)
   const [fallo, setFallo] = useState('')
   const [dialogo, setDialogo] = useState('')
@@ -82,7 +93,7 @@ export function Detalle({ id, recargar, parado }) {
   const k = c.config
   return (
     <>
-      <div className="fila arriba"><h1>Corrida #{c.id}</h1><Estado de={c.estado} rechazada={c.rechazada} /></div>
+      <div className="fila arriba"><h1>Corrida #{c.id}</h1><Estado de={c.en_fila ? 'en_fila' : c.estado} rechazada={c.rechazada} /></div>
       {fallo && <Aviso tipo="error" titulo="Los datos pueden estar viejos">{fallo}</Aviso>}
       <p className="texto grande">{c.objetivo}</p>
       {c.motivo && <p className="nota-estado">{c.motivo}</p>}
@@ -134,9 +145,9 @@ export function Detalle({ id, recargar, parado }) {
       </div>
       {dialogo === 'aprobar' && <Confirmar titulo="Aprobar la corrida" boton="Aprobar" clave={false} onCerrar={() => setDialogo('')} onConfirmar={() => hacer('/aprobar')}>
         <p>{c.tareas.length === 1 ? 'Es una tarea' : `Son ${c.tareas.length} tareas, una por una`}. Solo {c.tareas.length === 1 ? 'gasta' : 'gastan'} lo que {c.tareas.length === 1 ? 'necesite' : 'necesiten'}.</p>
-        <p className="tenue">Freno de seguridad: si tu semana llega a {100 - k.topes.reserva_semanal}% usado, contando lo tuyo, los agentes paran.</p></Confirmar>}
+        <p className="tenue">Freno de seguridad: si tu semana llega a {100 - k.topes.reserva_semanal}% usado, contando lo tuyo, los agentes paran.</p><Turno c={c} r={r} /></Confirmar>}
       {dialogo === 'reanudar' && <Confirmar titulo="Reanudar la corrida" boton="Reanudar" clave={false} onCerrar={() => setDialogo('')} onConfirmar={() => hacer('/reanudar')}>
-        <p>Continúa con las tareas que faltan.</p></Confirmar>}
+        <p>Continúa con las tareas que faltan.</p><Turno c={c} r={r} /></Confirmar>}
       {dialogo === 'rechazar' && <Confirmar titulo="Rechazar la corrida" boton="Rechazar" peligro clave={false} texto="Motivo (opcional)" onCerrar={() => setDialogo('')} onConfirmar={(motivo) => hacer('/rechazar', { motivo })} />}
     </>
   )

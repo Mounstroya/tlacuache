@@ -100,7 +100,7 @@ function Panel({ onSalir }) {
         {r && pestana === 'inicio' && <Inicio r={r} recargar={cargar} />}
         {pestana === 'nueva' && <Nueva recargar={cargar} />}
         {pestana === 'historial' && <Historial />}
-        {pestana === 'corrida' && <Detalle id={ruta[1]} key={ruta[1]} recargar={cargar} parado={parado} />}
+        {pestana === 'corrida' && <Detalle id={ruta[1]} key={ruta[1]} recargar={cargar} parado={parado} r={r} />}
         {r && pestana === 'ajustes' && <Ajustes r={r} recargar={cargar} onSalir={onSalir} />}
         {!r && !sinRed && <p className="tenue">Cargando…</p>}
       </main>

@@ -18,7 +18,7 @@ export function duracion(s) {
 export const numero = (n) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n ?? 0)
 
 const ESTADOS = {
-  borrador: 'Borrador', propuesta: 'Por aprobar', aprobada: 'Aprobada', corriendo: 'Corriendo', pausada: 'Pausada',
+  borrador: 'Borrador', propuesta: 'Por aprobar', aprobada: 'Aprobada', en_fila: 'En la fila', corriendo: 'Corriendo', pausada: 'Pausada',
   detenida: 'Detenida', terminada: 'Terminada', fallida: 'Falló', pendiente: 'Pendiente', cancelada: 'Cancelada',
 }
 export const Estado = ({ de, rechazada }) =>

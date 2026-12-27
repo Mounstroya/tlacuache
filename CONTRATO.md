@@ -21,7 +21,7 @@ Estados de tarea: pendiente, corriendo, pausada, terminada, fallida, cancelada.
 Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestra pero no puede cambiarlos.
 
 ## MCP (Streamable HTTP en el servidor)
-- `/mcp/admin` con TOKEN_ADMIN: estado, proponer_corrida, repetir_corrida, configurar (agentes, perfiles, horarios, repos, modo) en dos pasos `previsualizar` → `aplicar(codigo)`, resultados, historial, calificar, detener. Bajar límites sí; subirlos, activar Automático y aprobar corridas requieren confirmación en el panel con contraseña.
+- `/mcp/admin` con TOKEN_ADMIN: estado, proponer_corrida, repetir_corrida, configurar (agentes, perfiles, horarios, repos, modo) en dos pasos `previsualizar` → `aplicar(codigo)`, resultados, historial, calificar, detener. Bajar límites sí; subirlos, activar Automático y aprobar corridas requieren confirmación en el panel.
 - `/mcp/agente` con token_agente: ver_mi_tarea, reportar_avance, entregar, dejar_nota, leer_notas, pedir_aprobacion. Nada más. Tope de notas por corrida.
 
 ## Ajustes aceptados (27 dic, tras construir el vigilante)
@@ -50,3 +50,7 @@ Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestr
 
 ## Lo que acepta el equipo (27 dic, tras la prueba de integración)
 17. El latido lleva `acepta: {modelos: [], herramientas: [], repos: []}`: lo que permite la configuración del vigilante hoy. `Bash` no aparece si falta `socat`. `repos` lleva solo nombres, nunca rutas; vacío significa ninguno, y si no viene (vigilante anterior) los repos no se comprueban. El servidor rechaza con 422 crear, repetir o ampliar una corrida que pida otra cosa. Si el equipo deja de aceptar algo de una corrida ya aprobada, esa tarea no se entrega y la corrida espera con el motivo a la vista; no cuenta como falla. Sin `acepta` (vigilante anterior) no se comprueba. El vigilante sigue revisando cada tarea por su cuenta.
+
+## Fila y margen de arranque
+18. Se pueden aprobar varias corridas; trabaja una a la vez. Las demás quedan `aprobada` con `en_fila: true` y se activan por orden de aprobación en el primer latido sin nada corriendo. Pausar una deja pasar a la siguiente; STOP detiene también la fila; un bloqueo del vigilante la pausa.
+19. El servidor no entrega tareas desde 10 puntos antes del tope de 5 horas, para no cortarlas a medias. La que ya corre sigue hasta el tope. Al reiniciarse la ventana, la corrida continúa sola.

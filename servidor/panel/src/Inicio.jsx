@@ -26,6 +26,12 @@ export default function Inicio({ r, recargar }) {
               <Vacio titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
                 Crea una o repite una anterior. No arranca hasta que la apruebes.</Vacio>}
           </section>
+          {r.fila.length > 0 && <section>
+            <h2>En la fila</h2>
+            <p className="tenue">Ya las aprobaste. Empiezan solas, una tras otra.</p>
+            <ol className="lista">{r.fila.map((c) => <li key={c.id} className="tarjeta"><div className="fila arriba">
+              <a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de="en_fila" /></div></li>)}</ol>
+          </section>}
           {r.por_calificar.length > 0 && <section>
             <h2>Por calificar</h2>
             <p className="tenue">Tus calificaciones ponen primero lo que mejor te funciona.</p>
@@ -50,7 +56,7 @@ function Uso({ r }) {
     <section>
       <h2>Uso del plan</h2>
       <Medidor nombre="Semana" v={uso.semanal} tope={100 - lim.reserva_semanal} nota={`Reserva para ti: ${numero(lim.reserva_semanal)}%`} ahora={r.ahora} />
-      <Medidor nombre="Ventana de 5 horas" v={uso.cinco_horas} tope={lim.tope_cinco_horas} nota={`Los agentes paran en ${numero(lim.tope_cinco_horas)}%`} ahora={r.ahora} />
+      <Medidor nombre="Ventana de 5 horas" v={uso.cinco_horas} tope={lim.tope_cinco_horas} nota={`No empiezan otra tarea desde ${numero(lim.tope_cinco_horas - r.margen_arranque)}% y paran en ${numero(lim.tope_cinco_horas)}%`} ahora={r.ahora} />
       <p className={problema ? 'error' : 'tenue'}>{uso.leido_en ? `Leído hace ${duracion(edad)}` : 'Sin hora de lectura'}{uso.plan ? ` · ${uso.plan}` : ''}. {problema}</p>
       {r.vigilante.conectado && <p className="tenue">Vigilante conectado{r.vigilante.estado ? ` · ${r.vigilante.estado}` : ''}.</p>}
       {uso.uso_extra && <p className="error">El uso extra está encendido y podría generar cobros. No se iniciará nada.</p>}

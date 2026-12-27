@@ -62,6 +62,10 @@ Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las qu
 
 ### Esperas, pausas y bloqueos
 
+- **Fila:** puedes aprobar varias corridas. Trabaja una a la vez y las demás empiezan solas, en el orden en que las
+  aprobaste. Si pausas una, sigue la próxima. STOP detiene también la fila.
+- **Ventana de 5 horas:** desde 10 puntos antes del tope ya no se empieza otra tarea, para no cortarla a medias. Al
+  reiniciarse la ventana, continúa sola.
 - **Espera:** aunque la corrida esté aprobada, no se entregan tareas si hay STOP, el vigilante no da señal desde hace
   más de 40 s, la lectura del uso falló, es vieja o no es confiable, está encendido el uso extra, se llegó a la reserva
   o al tope de 5 horas, o es otra hora. El motivo se ve en la corrida.
