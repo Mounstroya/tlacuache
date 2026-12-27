@@ -85,15 +85,25 @@ function Limites({ limites, topes, guardar }) {
   )
 }
 
+const MODOS = {
+  manual: 'Manual: nada arranca sin que lo apruebes.',
+  aviso: 'Aviso: si te sobra uso cerca del reinicio semanal, Inicio te propone qué correr. Nada arranca sin que lo apruebes.',
+  automatico: 'Automático',
+}
+
 function Modo({ modo, permitido, guardar }) {
   const g = useGuardar(guardar)
   return (
     <section><h2>Modo</h2>
-      <p>{modo === 'automatico' ? 'Automático' : 'Manual: nada arranca sin que lo apruebes.'}</p>
+      <p>{MODOS[modo]}</p>
+      {modo !== 'aviso' && <p className="tenue">{MODOS.aviso}</p>}
       <p className="tenue">En esta versión Automático solo queda guardado: ninguna corrida se inicia sola.{!permitido && ' Además, el archivo de topes del vigilante no lo permite.'}</p>
       <Error_ texto={g.error} />
-      {modo === 'automatico' ? <button onClick={() => g.enviar('modo', { modo: 'manual' })}>Volver a Manual</button>
-        : permitido && <button className="suave" onClick={() => g.enviar('modo', { modo: 'automatico' })}>Activar Automático</button>}
+      <div className="fila acciones">
+        {modo !== 'manual' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'manual' })}>Volver a Manual</button>}
+        {modo !== 'aviso' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'aviso' })}>Activar Aviso</button>}
+        {modo !== 'automatico' && permitido && <button className="suave" disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'automatico' })}>Activar Automático</button>}
+      </div>
     </section>
   )
 }

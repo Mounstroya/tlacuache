@@ -57,7 +57,8 @@ def crear_admin(base, cfg):
 
     @s.tool()
     def estado() -> dict[str, Any]:
-        """Uso, vigilante, STOP, corrida actual y pendientes por aprobar."""
+        """Uso, vigilante, STOP, corrida actual y pendientes por aprobar. En modo aviso, `sobrante` trae qué ofrecer
+        a la persona cuando sobra uso."""
         with leer() as con:
             return n.resumen(con, cfg)
 
@@ -101,8 +102,9 @@ def crear_admin(base, cfg):
         """Muestra qué cambiaría y da un código de un solo uso. No modifica nada.
         agente: {id, nombre, descripcion, instrucciones, modelo, herramientas, max_turnos, max_minutos, activo}.
         perfil: {id, nombre, descripcion, agentes: [{agente, porcentaje}], activo}. horario: {desde, hasta} o {}.
-        repo: {nombre, activo}; la ruta se define en el vigilante. modo: {modo}. limites: {reserva_semanal, tope_cinco_horas, max_turnos,
-        max_minutos, tope_notas}."""
+        repo: {nombre, activo}; la ruta se define en el vigilante. limites: {reserva_semanal, tope_cinco_horas, max_turnos,
+        max_minutos, tope_notas}. modo: {modo: "manual", "aviso" o "automatico"}; aviso propone qué correr cuando sobra
+        uso, sin aprobar ni iniciar nada."""
         with escribir() as con:
             return cambios.previsualizar(con, cfg, tipo, cambio)
 

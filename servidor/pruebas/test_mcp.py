@@ -144,6 +144,19 @@ def test_automatico_no_se_activa_si_los_topes_no_lo_permiten(m):
     m.panel("POST", "/configuracion", 403, tipo="modo", cambio={"modo": "automatico"}, clave=CLAVE)
 
 
+def test_aviso_se_activa_sin_clave_por_mcp_y_por_panel(m):
+    m.latido()
+    assert m.panel("GET", "/resumen")["sobrante"] is None
+    _, p = m.admin("previsualizar", tipo="modo", cambio={"modo": "aviso"})
+    assert p["requiere_panel"] is False and m.admin("aplicar", codigo=p["codigo"])[1]["estado"] == "aplicado"
+    cid = m.admin("proponer_corrida", objetivo="Algo", perfil="ventas")[1]["corrida_id"]
+    for r in (m.panel("GET", "/resumen"), m.admin("estado")[1]):
+        assert r["modo"] == "aviso" and [c["id"] for c in r["sobrante"]["corridas"]] == [cid]
+    assert m.vig("/tareas/siguiente", corrida_id=cid) is None  # avisar no aprueba
+    m.panel("POST", "/configuracion", tipo="modo", cambio={"modo": "manual"})
+    m.panel("POST", "/configuracion", tipo="modo", cambio={"modo": "aviso"})
+
+
 def test_configuracion_rechaza_valores_peligrosos(m):
     for tipo, cambio in (("agente", {"id": "vendedor", "modelo": "--dangerously-skip-permissions"}),
                          ("agente", {"id": "vendedor", "herramientas": ["--x"]}), ("agente", {"id": "../x"}),

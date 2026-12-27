@@ -12,6 +12,10 @@ VIVAS = ("aprobada", "corriendo")
 ACTIVA = "estado IN ('aprobada','corriendo') AND activada IS NOT NULL"
 EN_FILA = "estado='aprobada' AND activada IS NULL"
 MARGEN_ARRANQUE = 10     # puntos antes del tope de 5 horas desde los que ya no se empieza otra tarea
+AVISO_ANTES = 48 * 3600  # modo Aviso: segundos antes del reinicio semanal desde los que avisa
+AVISO_PUNTOS = 15        # puntos que deben quedar antes del tope semanal
+AVISO_NOTA = 4           # calificación mínima para ofrecer repetir una corrida
+AVISO_MAX = 3
 ESPERA_REPORTE = 90      # segundos antes de dar por perdida una tarea que el vigilante ya no menciona
 MAX_ENTREGAS = 3
 GRACIA_BLOQUEO = 60       # tras aprobar, el vigilante tarda unos latidos en soltar su bloqueo anterior
@@ -899,6 +903,35 @@ def catalogo(con):
             "como_se_ordena": "Primero lo mejor calificado. Todos empiezan en 3 y cada calificación mueve el promedio."}
 
 
+def sobrante(con, cfg):
+    """Modo Aviso: qué ofrecer cuando sobra uso cerca del reinicio semanal, o None. Solo lee: no aprueba ni inicia."""
+    v = vigilante(con)
+    if ajuste(con, "modo") != "aviso" or paro(con)["activo"] or motivo_para_no_iniciar(con, cfg, {}) \
+            or con.execute(f"SELECT 1 FROM corridas WHERE ({ACTIVA}) OR ({EN_FILA})").fetchone() \
+            or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
+        return None
+    uso = v["uso"]
+    reinicia = uso["semanal"].get("reinicia")
+    if not reinicia or not v.get("topes") or uso.get("uso_extra") is None:
+        return None  # falta un dato
+    puntos = 100 - limites_efectivos(con)["reserva_semanal"] - porcentaje_semanal(uso)
+    if not 0 < reinicia - ahora() <= AVISO_ANTES or puntos < AVISO_PUNTOS:
+        return None
+    ofrece = [{"id": c["id"], "objetivo": c["objetivo"], "accion": "aprobar", "calificacion": None} for c in con.execute(
+        "SELECT id, objetivo FROM corridas WHERE estado='propuesta' ORDER BY creada, id LIMIT ?", (AVISO_MAX,))]
+    # Una repetición conserva el objetivo: con él se evita ofrecer dos veces el mismo trabajo.
+    vistos = {c["objetivo"] for c in con.execute("SELECT objetivo FROM corridas WHERE estado='propuesta'")}
+    for c in con.execute("SELECT c.id, c.objetivo, AVG(t.calificacion) nota FROM corridas c JOIN tareas t ON t.corrida_id=c.id "
+                         "WHERE c.estado='terminada' GROUP BY c.id HAVING nota>=? ORDER BY nota DESC, c.id DESC",
+                         (AVISO_NOTA,)):
+        if len(ofrece) >= AVISO_MAX:
+            break
+        if c["objetivo"] not in vistos:
+            vistos.add(c["objetivo"])
+            ofrece.append({"id": c["id"], "objetivo": c["objetivo"], "accion": "repetir", "calificacion": round(c["nota"], 1)})
+    return {"puntos": puntos, "reinicia": reinicia, "corridas": ofrece}
+
+
 def resumen(con, cfg):
     v = vigilante(con)
     actual = con.execute(f"SELECT * FROM corridas WHERE ({ACTIVA}) OR estado='pausada' "
@@ -911,7 +944,7 @@ def resumen(con, cfg):
     espera = esperas(tareas)
     return {
         "ahora": ahora(), "zona_horaria": cfg.zona_horaria, "modo": ajuste(con, "modo"),
-        "paro": paro(con),
+        "paro": paro(con), "sobrante": sobrante(con, cfg),
         "vigilante": {"conectado": conectado(con, cfg), "ultimo_latido": v.get("recibido"), "estado": v.get("estado"),
                       "motivo": v.get("motivo") or "", "corrida_id": v.get("corrida_id"), "acepta": v.get("acepta")},
         "uso": uso, "uso_vigente": bool(v.get("uso_vigente")),

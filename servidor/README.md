@@ -4,7 +4,7 @@ Panel, base de datos y MCP para que varios agentes trabajen con el uso que sobra
 Este contenedor **solo guarda y muestra**: no lanza procesos, no lee tu cuenta de Claude y no usa el socket de Docker.
 Quien ejecuta las tareas es el *vigilante*, un servicio aparte en el equipo.
 
-Versión 1: modo manual y un agente a la vez.
+Versión 1: modo Manual o Aviso y un agente a la vez.
 
 ## Instalación
 
@@ -59,6 +59,16 @@ una de las esperadas falla, la tarea sale con lo que haya; si ninguna terminó b
 solo compara tareas que ya pueden salir, y no se aceptan tareas que se esperen entre sí.
 
 Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las que ya terminaron en su misma corrida.
+
+### Modo Aviso
+
+Se activa en Ajustes o por MCP, sin contraseña. Cuando te sobra uso, Inicio lo dice y propone hasta 3 corridas: primero
+las que esperan tu aprobación y luego, para repetir, las terminadas con calificación de 4 o más. **Nunca aprueba ni
+inicia nada.**
+
+Avisa solo si faltan 48 horas o menos para el reinicio semanal, quedan al menos 15 puntos antes de tu tope, la ventana de
+5 horas permite empezar, no hay corrida activa ni en la fila, no hay STOP y la lectura del uso es reciente y confiable.
+«Ahora no» oculta el aviso en ese navegador hasta el siguiente reinicio semanal.
 
 ### Esperas, pausas y bloqueos
 

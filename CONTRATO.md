@@ -54,3 +54,9 @@ Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestr
 ## Fila y margen de arranque
 18. Se pueden aprobar varias corridas; trabaja una a la vez. Las demás quedan `aprobada` con `en_fila: true` y se activan por orden de aprobación en el primer latido sin nada corriendo. Pausar una deja pasar a la siguiente; STOP detiene también la fila; un bloqueo del vigilante la pausa.
 19. El servidor no entrega tareas desde 10 puntos antes del tope de 5 horas, para no cortarlas a medias. La que ya corre sigue hasta el tope. Al reiniciarse la ventana, la corrida continúa sola.
+
+## Modo Aviso
+20. `modo` es `manual`, `aviso` o `automatico`. En `aviso` el servidor propone y la persona aprueba, igual que en `manual`: no aprueba ni inicia nada, y activarlo no pide contraseña. El vigilante lo trata como `manual`.
+21. `GET /api/panel/resumen` y `estado` del MCP traen `sobrante`: `null | {puntos, reinicia, corridas: [{id, objetivo, accion: aprobar|repetir, calificacion}]}`. `puntos` son los que quedan antes del tope semanal (100 menos la reserva más estricta) y `reinicia`, la hora del reinicio semanal. No se estima cuánto gastará una corrida.
+22. `sobrante` es nulo salvo que el modo sea `aviso`, falten 48 horas o menos para el reinicio semanal, queden al menos 15 puntos, se pueda iniciar según las mismas reglas del punto 19 y de la lectura del uso, no haya corrida activa, en fila ni cerrándose, y no haya STOP. Si falta un dato, es nulo.
+23. `corridas` lleva hasta 3: primero las `propuesta`, de la más antigua a la más nueva; después, para repetir, las `terminada` con promedio de 4 o más, de mejor a peor. No se repite un mismo objetivo al ofrecer repeticiones. Puede ir vacía.

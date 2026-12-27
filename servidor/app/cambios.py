@@ -55,8 +55,8 @@ def evaluar(con, tipo, cambio):
 
     elif tipo == "modo":
         _solo(cambio, ("modo",))
-        if cambio.get("modo") not in ("manual", "automatico"):
-            raise ErrorNegocio("El modo es manual o automatico.", 422)
+        if cambio.get("modo") not in ("manual", "aviso", "automatico"):
+            raise ErrorNegocio("El modo es manual, aviso o automatico.", 422)
         antes, final = {"modo": ajuste(con, "modo")}, {"modo": cambio["modo"]}
         if final["modo"] == "automatico" and antes["modo"] != "automatico":
             if not (vigilante(con).get("topes") or {}).get("automatico_permitido"):

@@ -17,6 +17,7 @@ export default function Inicio({ r, recargar }) {
       {r.vigilante.conectado && r.vigilante.estado === 'bloqueado' && <Aviso tipo="alerta" titulo="El vigilante está bloqueado"
         accion={r.vigilante.corrida_id && <a className="boton" href={`#/corrida/${r.vigilante.corrida_id}`}>Ver la corrida</a>}>
         {r.vigilante.motivo || 'No informó el motivo; está en su registro.'} Revísalo y, si quieres insistir, aprueba la corrida otra vez.</Aviso>}
+      {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} />}
       <div className="columnas">
         <div>
           {hay && <PorDecidir r={r} recargar={recargar} />}
@@ -41,6 +42,33 @@ export default function Inicio({ r, recargar }) {
         <Uso r={r} />
       </div>
     </>
+  )
+}
+
+// «Ahora no» guarda la hora del reinicio semanal: el aviso no vuelve antes en este navegador.
+const ocultoHasta = () => { try { return Number(localStorage.getItem('aviso_oculto_hasta')) || 0 } catch { return 0 } }
+const recortar = (t) => t.length > 90 ? `${t.slice(0, 89)}…` : t
+
+function Sobrante({ s, ahora }) {
+  const [hasta, setHasta] = useState(ocultoHasta)
+  if (ahora < hasta) return null
+  const ocultar = () => {
+    setHasta(s.reinicia)
+    try { localStorage.setItem('aviso_oculto_hasta', s.reinicia) } catch { /* sin almacenamiento */ }
+  }
+  return (
+    <div className="aviso a-info" role="status">
+      <div>
+        <strong>Te sobra uso esta semana</strong>
+        <p>Quedan {numero(s.puntos)} puntos antes de tu tope y la semana se reinicia {fecha(s.reinicia)}. {s.corridas.length > 0
+          ? 'Puedes aprovecharlo con:' : <>Puedes aprovecharlo: <a href="#/nueva">crea una corrida</a>.</>}</p>
+        {s.corridas.length > 0 && <ul>{s.corridas.map((c) => <li key={c.id}>
+          <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo)}</a>{' '}
+          <span className="tenue">{c.accion === 'aprobar' ? 'por aprobar' : `para repetir · calificación ${numero(c.calificacion)}`}</span></li>)}</ul>}
+        <p>Nada arranca sin que lo apruebes.</p>
+      </div>
+      <button onClick={ocultar}>Ahora no</button>
+    </div>
   )
 }
 
