@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
+import Avisos from './Avisos.jsx'
 import { Aviso, Confirmar, Error_, useAccion } from './util.jsx'
 
 const NOMBRES = {
@@ -42,6 +43,7 @@ export default function Ajustes({ r, recargar, onSalir }) {
       <h1>Ajustes</h1>
       <div className="columnas parejas">
         <div>
+          <Avisos />
           <Limites key={JSON.stringify(cat.limites)} limites={cat.limites} topes={r.topes} guardar={guardar} />
           <Modo modo={cat.modo} permitido={r.topes.automatico_permitido} guardar={guardar} />
           <Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} />

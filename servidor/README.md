@@ -119,6 +119,21 @@ El MCP del agente (`/mcp/agente`) no se configura a mano: el vigilante recibe un
 Para cambiar la contraseña o los tokens, repite el paso 2 y ejecuta `docker compose up -d`. Cambiar la contraseña
 cierra todas las sesiones abiertas.
 
+## App y avisos en el celular
+
+El panel se puede instalar como app desde el navegador y mandar avisos: cuando una corrida termina o se detiene, cuando
+algo espera tu aprobación, cuando el vigilante deja de responder y, en modo Aviso, cuando te sobra uso. Se activan en
+Ajustes, en cada dispositivo.
+
+- **Necesitan HTTPS.** Es una regla de los navegadores, con la única excepción de `localhost`. El certificado puede ser
+  de tu red privada: no hace falta publicar el panel en internet. Agrega el nombre a `HOSTS_PERMITIDOS` y pon
+  `COOKIE_SEGURA=1`.
+- En iPhone, primero agrega el panel a la pantalla de inicio y actívalos desde ahí.
+- No requieren cuenta en ningún servicio. El aviso va cifrado y pasa por el servicio de push del navegador (Google,
+  Apple, Mozilla o Microsoft), así que el servidor necesita salida a internet. Solo lleva qué pasó y el número de corrida.
+- `CONTACTO_AVISOS` es opcional: una dirección `https://` o `mailto:` que ve el servicio de push si hay un problema.
+- Cerrar la sesión no apaga los avisos. Para eso usa «Quitar» en Ajustes.
+
 ## Datos y respaldo
 
 Todo está en el volumen `datos`. Para respaldar sin apagar:

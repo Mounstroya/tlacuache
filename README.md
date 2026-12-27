@@ -89,7 +89,8 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
    cp -r comando/tlacuache ~/.claude/skills/
    ```
    El token de administrador permite proponer y detener corridas: guárdalo como una contraseña y no lo subas a un repo.
-5. **Opcional:** carga los agentes detallados con [agentes/README.md](agentes/README.md). El servidor ya trae una versión breve.
+5. **Opcional:** instala el panel en tu celular y activa los avisos. Necesita HTTPS; el [README del servidor](servidor/README.md) explica cómo.
+6. **Opcional:** carga los agentes detallados con [agentes/README.md](agentes/README.md). El servidor ya trae una versión breve.
 
 ## Primer uso
 1. En Claude Code escribe `/tlacuache estado`. El vigilante debe aparecer conectado y la lectura del uso, vigente.

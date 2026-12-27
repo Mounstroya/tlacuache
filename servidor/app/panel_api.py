@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import cambios, negocio as n, seguridad as seg
+from . import avisos, cambios, negocio as n, seguridad as seg
 
 COOKIE = "sesion_agentes"
 
@@ -80,6 +80,13 @@ class Cambio(Clave):
 
 class Resolucion(Clave):
     aprobar: bool
+
+
+class Suscripcion(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+    nombre: str = Field("", max_length=200)
 
 
 class Corrida(BaseModel):
@@ -218,6 +225,33 @@ def pedido(pid: int, datos: Respuesta, request: Request):
     with request.app.state.base.escribir() as con:
         n.resolver_pedido(con, pid, datos.aprobado, datos.respuesta)
         return {"ok": True}
+
+
+@rutas.get("/avisos")
+def ver_avisos(request: Request):
+    with request.app.state.base.escribir() as con:  # la primera vez crea la llave
+        return avisos.estado(con)
+
+
+@rutas.post("/avisos", status_code=201)
+def activar_avisos(datos: Suscripcion, request: Request):
+    with request.app.state.base.escribir() as con:
+        return {"id": avisos.suscribir(con, **datos.model_dump())}
+
+
+@rutas.delete("/avisos/{id_}")
+def quitar_avisos(id_: int, request: Request):
+    with request.app.state.base.escribir() as con:
+        avisos.quitar(con, id_)
+        return {"ok": True}
+
+
+@rutas.post("/avisos/{id_}/probar")
+def probar_aviso(id_: int, request: Request):
+    s = request.app.state
+    if not avisos.mandar(s.base, s.cfg, [avisos._aviso("Aviso de prueba", "Los avisos funcionan en este dispositivo.")], id_):
+        raise n.ErrorNegocio("El servicio de avisos no lo aceptó. Apaga y vuelve a activar los avisos.", 502)
+    return {"ok": True}
 
 
 @rutas.post("/stop")

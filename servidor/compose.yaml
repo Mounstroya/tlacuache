@@ -23,6 +23,7 @@ services:
       IP_PUBLICA: ${IP_PUBLICA:-127.0.0.1}
       HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
       COOKIE_SEGURA: ${COOKIE_SEGURA:-}
+      CONTACTO_AVISOS: ${CONTACTO_AVISOS:-}
       ZONA_HORARIA: ${ZONA_HORARIA:-America/Mexico_City}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

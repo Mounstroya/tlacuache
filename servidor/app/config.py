@@ -22,6 +22,7 @@ class Config:
     latido_max: int = 40
     sesion_dias: int = 7
     codigo_minutos: int = 5
+    contacto_avisos: str = "https://example.com/tlacuache"
     extras: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -32,6 +33,8 @@ class Config:
                     "Genera los valores con: python -m app.preparar")
         if self.token_vigilante == self.token_admin:
             raise ConfiguracionInvalida("TOKEN_VIGILANTE y TOKEN_ADMIN deben ser distintos.")
+        if not self.contacto_avisos.startswith(("https://", "mailto:")):
+            raise ConfiguracionInvalida("CONTACTO_AVISOS debe empezar con https:// o mailto:")
         if not self.clave_hash.startswith("scrypt:"):
             raise ConfiguracionInvalida(
                 "PANEL_CLAVE_HASH falta o no es válido. Genera el valor con: python -m app.preparar")
@@ -66,5 +69,6 @@ def desde_entorno() -> Config:
         clave_hash=e.get("PANEL_CLAVE_HASH", ""),
         zona_horaria=e.get("ZONA_HORARIA") or "America/Mexico_City",
         hosts=tuple(sorted(hosts)),
+        contacto_avisos=e.get("CONTACTO_AVISOS") or Config.contacto_avisos,
         cookie_segura=e.get("COOKIE_SEGURA", "").lower() in ("1", "true", "si", "sí"),
     )

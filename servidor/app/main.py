@@ -1,5 +1,6 @@
 """Arma la aplicación: cabeceras de seguridad, validación de Host, API, MCP y panel compilado."""
-from contextlib import AsyncExitStack, asynccontextmanager
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -7,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import mcps, panel_api, vigilante_api
+from . import avisos, mcps, panel_api, vigilante_api
 from .config import Config, desde_entorno
 from .db import Base
 from .negocio import ErrorNegocio
@@ -54,6 +55,10 @@ class Borde:
         await self.mcp.get(ruta, self.app)(scope, receive, enviar)
 
 
+def _archivo(ruta):
+    return lambda: FileResponse(ruta)
+
+
 def crear_app(cfg: Config | None = None):
     cfg = cfg or desde_entorno()
     base = Base(cfg.ruta_datos)
@@ -66,7 +71,11 @@ def crear_app(cfg: Config | None = None):
         async with AsyncExitStack() as pila:
             for a in (app_admin, app_agente):
                 await pila.enter_async_context(a.router.lifespan_context(a))
+            tarea = asyncio.create_task(avisos.vigilar(base, cfg))
             yield
+            tarea.cancel()
+            with suppress(asyncio.CancelledError):
+                await tarea
 
     app = FastAPI(title="Tlacuache", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg, app.state.base = cfg, base
@@ -103,9 +112,12 @@ def crear_app(cfg: Config | None = None):
         def inicio():
             return FileResponse(panel / "index.html")
 
-        @app.get("/icono.svg")
-        def icono():
-            return FileResponse(panel / "icono.svg")
+        for nombre in ("icono.svg", "icono-192.png", "icono-512.png", "icono-lleno.png", "insignia.png"):
+            app.add_api_route(f"/{nombre}", _archivo(panel / nombre), methods=["GET"])
+
+        @app.get("/sw.js")
+        def avisos_en_segundo_plano():
+            return FileResponse(panel / "sw.js", media_type="text/javascript")
 
         @app.get("/manifiesto.json")
         def manifiesto():
