@@ -25,17 +25,18 @@ Tlacuache pone a trabajar la parte de tu suscripción de Claude Code que no ibas
 ## Para quién es
 Para quien trabaja por su cuenta, paga un plan de Claude y no siempre lo aprovecha. Los agentes incluidos dan prioridad a vender; después, a mejorar tus sistemas.
 
-![Los cinco agentes incluidos](docs/agentes.png)
+![Los seis agentes incluidos](docs/agentes.png)
 
 | Agente | Entrega |
 |---|---|
 | Vendedor | Borradores de publicaciones, mensajes y propuestas |
+| Marketing | Calendario de la semana con el texto de cada publicación; no publica |
 | Videos | Guion, voz escrita y lista de material; no renderiza |
 | Programador | Un cambio pequeño y sus pruebas, en una rama |
 | Revisor | Errores con su ubicación y gravedad; no edita |
 | Producto | Plan de una página con recomendación |
 
-Se agrupan en cuatro perfiles: Ventas, Videos, Código y Mixto. Puedes cambiarlos: [agentes/README.md](agentes/README.md).
+Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Puedes cambiarlos: [agentes/README.md](agentes/README.md).
 
 ## Cómo funciona
 ![Propones, apruebas, trabajan y revisas](docs/como-funciona.png)
@@ -57,7 +58,7 @@ Se agrupan en cuatro perfiles: Ventas, Videos, Código y Mixto. Puedes cambiarlo
 | Topes duros en un archivo del equipo, fuera del panel | Quien tenga root en el equipo puede cambiarlos |
 | Usuario sin sudo ni Docker, y cada tarea dentro de `bwrap` | La red no está cortada: Claude la necesita para la API y el MCP. El agente puede leer lo que haya en su copia del repo |
 | Copia del repo sin remoto; entrega en una rama | La copia incluye el historial: si ahí hay claves, el agente podría verlas |
-| Lista cerrada de herramientas; aprobar pide contraseña | «No inventar» y «no enviar» también son instrucciones: siempre revisa el resultado |
+| Lista cerrada de herramientas; aprobar solo se puede en el panel, con tu sesión | «No inventar» y «no enviar» también son instrucciones: siempre revisa el resultado |
 | STOP desde el panel, la skill o un archivo | La tarea puede tardar unos 60 segundos en cerrar |
 
 Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por cuenta, donde también cuenta tu propio uso. Deciden si un agente recibe otra tarea; no cortan la que está en curso.

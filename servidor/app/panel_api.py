@@ -1,4 +1,5 @@
-"""API del panel: sesión por cookie, CSRF en cada escritura y contraseña de nuevo en lo delicado."""
+"""API del panel: sesión por cookie, CSRF en cada escritura y contraseña de nuevo solo para aflojar
+una protección o quitar el STOP. Aprobar y reanudar usan la sesión abierta."""
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -164,8 +165,7 @@ def repetir(cid: int, request: Request):
 
 
 @rutas.post("/corridas/{cid}/aprobar")
-def aprobar(cid: int, datos: Clave, request: Request):
-    confirmar_clave(request, datos.clave)
+def aprobar(cid: int, request: Request):
     with request.app.state.base.escribir() as con:
         n.aprobar_corrida(con, cid)
         return _detalle(con, cid)
@@ -186,8 +186,7 @@ def pausar(cid: int, request: Request):
 
 
 @rutas.post("/corridas/{cid}/reanudar")
-def reanudar(cid: int, datos: Clave, request: Request):
-    confirmar_clave(request, datos.clave)
+def reanudar(cid: int, request: Request):
     with request.app.state.base.escribir() as con:
         n.reanudar_corrida(con, cid)
         return _detalle(con, cid)

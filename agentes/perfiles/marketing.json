@@ -1,0 +1,15 @@
+{
+  "id": "marketing",
+  "nombre": "Marketing",
+  "descripcion": "Calendario de publicaciones con sus textos, con revisión.",
+  "agentes": [
+    {
+      "agente": "marketing",
+      "porcentaje": 70
+    },
+    {
+      "agente": "revisor",
+      "porcentaje": 30
+    }
+  ]
+}

@@ -46,8 +46,8 @@ def test_tarea_trae_los_campos_del_contrato(m):
 def test_config_del_contrato(m):
     r = m.c.get("/api/vigilante/config", headers={"Authorization": "Bearer " + "v" * 40}).json()
     assert {"repos", "perfiles", "agentes"} <= set(r)
-    assert {a["id"] for a in r["agentes"]} == {"vendedor", "videos", "programador", "revisor", "producto"}
-    assert {p["id"] for p in r["perfiles"]} == {"ventas", "videos", "codigo", "mixto"}
+    assert {a["id"] for a in r["agentes"]} == {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
+    assert {p["id"] for p in r["perfiles"]} == {"marketing", "ventas", "videos", "codigo", "mixto"}
 
 
 def test_recorrido_completo(m):
@@ -226,8 +226,7 @@ def test_bloqueado_falla_la_corrida_y_se_aprueba_otra_vez(m):
     assert (v["estado"], v["motivo"], v["corrida_id"]) == ("bloqueado", "Dos fallas seguidas", cid)
     assert estado(m, cid)["motivo"] == "El vigilante se bloqueó: Dos fallas seguidas"
     assert m.vig("/tareas/siguiente", corrida_id=cid) is None
-    m.panel("POST", f"/corridas/{cid}/reanudar", 403)
-    m.panel("POST", f"/corridas/{cid}/reanudar", clave=CLAVE)
+    m.panel("POST", f"/corridas/{cid}/reanudar")
     # El vigilante aún no se entera de la aprobación: ese latido no la tumba de nuevo.
     assert m.latido(cid, None, estado="bloqueado")["corrida"]["estado"] == "aprobada"
     m.latido(cid, None, estado="libre")

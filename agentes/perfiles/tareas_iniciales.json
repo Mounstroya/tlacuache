@@ -7,6 +7,13 @@
       "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Busca promesas y datos sin respaldo en las publicaciones y el mensaje."
     }
   },
+  "marketing": {
+    "objetivo": "Calendario de [NÚMERO] publicaciones para [REDES] desde [FECHA], con el material de [CARPETA O REPO]. Ya publicado: [LISTA]. Acción final: [CONTACTO].",
+    "encargos": {
+      "marketing": "Prepara el calendario con el texto de cada publicación. No repitas lo ya publicado. Sin precios.",
+      "revisor": "Revisa el calendario de esta corrida contra el objetivo. Comprueba que cada archivo exista, que no se repitan temas y que no haya promesas ni datos sin respaldo."
+    }
+  },
   "videos": {
     "objetivo": "Un video vertical de 25 segundos sobre [FUNCIÓN] de [PRODUCTO] para [PÚBLICO]. Funciones confirmadas: [LISTA]. Acción final: [CONTACTO].",
     "encargos": {

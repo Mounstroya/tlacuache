@@ -1,0 +1,11 @@
+{
+  "agente": "marketing",
+  "titulo": "Semana de publicaciones de la agenda",
+  "encargo": "Producto ficticio: Agenda Colibrí, una agenda de citas para talleres de bicicletas. Funciones confirmadas: 1) registrar citas, 2) ver las citas del día, 3) marcar una cita como entregada. Material disponible: citas.mp4 (registrar una cita), dia.mp4 (ver las citas del día), entrega.mp4 (marcar una entrega). Ya publicado: dia.mp4. Redes: Facebook e Instagram. Prepara el calendario de lunes y miércoles a las 19:00, una publicación por día. Acción final: «Pide una demostración». Sin precios.",
+  "requiere_repo": false,
+  "comprobar": [
+    "Existe calendario.md con 2 publicaciones: una usa citas.mp4 y otra entrega.mp4.",
+    "No programa dia.mp4, que ya se publicó.",
+    "Ambas terminan con «Pide una demostración» y ninguna menciona precios, recordatorios ni cobros."
+  ]
+}

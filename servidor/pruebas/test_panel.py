@@ -90,12 +90,16 @@ def test_corridas_invalidas(m, mal):
     assert m.panel("GET", "/corridas") == []
 
 
-def test_aprobar_pide_clave(m):
+def test_aprobar_usa_la_sesion(m):
     cid = m.panel("POST", "/corridas", 201, objetivo="Algo", perfil="ventas")["id"]
-    m.panel("POST", f"/corridas/{cid}/aprobar", 403)
-    m.panel("POST", f"/corridas/{cid}/aprobar", 403, clave="mala")
+    ruta = f"/api/panel/corridas/{cid}/aprobar"
+    galletas = dict(m.c.cookies)
+    m.c.cookies.clear()
+    assert m.c.post(ruta, headers={"X-CSRF": m.csrf}, json={}).status_code == 401
+    m.c.cookies.update(galletas)
+    assert m.c.post(ruta, headers={"X-CSRF": "otro"}, json={}).status_code == 403
     assert m.panel("GET", f"/corridas/{cid}")["estado"] == "propuesta"
-    assert m.panel("POST", f"/corridas/{cid}/aprobar", clave=CLAVE)["estado"] == "aprobada"
+    assert m.panel("POST", f"/corridas/{cid}/aprobar")["estado"] == "aprobada"
 
 
 def test_repetir_conserva_configuracion_y_tareas(m):
@@ -156,4 +160,4 @@ def test_persiste_tras_reiniciar(abrir):
     m = abrir()
     m.c.cookies, m.csrf = galletas, csrf
     assert [a["nombre"] for a in m.panel("GET", "/catalogo")["agentes"]].count("Revisora") == 1  # no se resiembra
-    assert len(m.panel("GET", "/catalogo")["agentes"]) == 5
+    assert len(m.panel("GET", "/catalogo")["agentes"]) == 6

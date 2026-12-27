@@ -132,9 +132,10 @@ export function Detalle({ id, recargar, parado }) {
             <li key={e.id}><span className="tenue">{fecha(e.creado)}</span> {e.actor}: {e.tipo.replaceAll('_', ' ')}{e.texto && ` · ${e.texto}`}</li>))}</ul></details>
         </div>
       </div>
-      {dialogo === 'aprobar' && <Confirmar titulo="Aprobar la corrida" boton="Aprobar" onCerrar={() => setDialogo('')} onConfirmar={(clave) => hacer('/aprobar', { clave })}>
-        <p>El vigilante iniciará {c.tareas.length === 1 ? 'la tarea' : `las ${c.tareas.length} tareas, una por una`}, y dejará libre {k.topes.reserva_semanal}% de tu semana.</p></Confirmar>}
-      {dialogo === 'reanudar' && <Confirmar titulo="Reanudar la corrida" boton="Reanudar" onCerrar={() => setDialogo('')} onConfirmar={(clave) => hacer('/reanudar', { clave })}>
+      {dialogo === 'aprobar' && <Confirmar titulo="Aprobar la corrida" boton="Aprobar" clave={false} onCerrar={() => setDialogo('')} onConfirmar={() => hacer('/aprobar')}>
+        <p>{c.tareas.length === 1 ? 'Es una tarea' : `Son ${c.tareas.length} tareas, una por una`}. Solo {c.tareas.length === 1 ? 'gasta' : 'gastan'} lo que {c.tareas.length === 1 ? 'necesite' : 'necesiten'}.</p>
+        <p className="tenue">Freno de seguridad: si tu semana llega a {100 - k.topes.reserva_semanal}% usado, contando lo tuyo, los agentes paran.</p></Confirmar>}
+      {dialogo === 'reanudar' && <Confirmar titulo="Reanudar la corrida" boton="Reanudar" clave={false} onCerrar={() => setDialogo('')} onConfirmar={() => hacer('/reanudar')}>
         <p>Continúa con las tareas que faltan.</p></Confirmar>}
       {dialogo === 'rechazar' && <Confirmar titulo="Rechazar la corrida" boton="Rechazar" peligro clave={false} texto="Motivo (opcional)" onCerrar={() => setDialogo('')} onConfirmar={(motivo) => hacer('/rechazar', { motivo })} />}
     </>

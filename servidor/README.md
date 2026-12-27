@@ -42,7 +42,7 @@ Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. 
 ## Uso
 
 1. **Nueva:** escribe el objetivo, elige el perfil, reparte el uso entre agentes y guarda la propuesta.
-2. **Revisa y aprueba** con tu contraseña. Nada arranca antes.
+2. **Revisa y aprueba** desde el panel. Nada arranca antes.
 3. **Inicio** muestra el uso, la corrida, los pedidos de permiso y lo que falta calificar.
 4. **Califica** de 1 a 5. Lo mejor calificado aparece primero. Todos empiezan en 3 y cada calificación mueve el
    promedio poco a poco, para que una sola no decida.

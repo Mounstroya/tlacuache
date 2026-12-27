@@ -390,7 +390,7 @@ def _exigir_sin_paro(con):
 
 
 def aprobar_corrida(con, cid):
-    """Solo la llama el panel, después de confirmar la contraseña."""
+    """Solo la llama el panel, con la sesión de la persona."""
     c = fila_corrida(con, cid)
     if c["estado"] not in ("borrador", "propuesta"):
         raise ErrorNegocio(f"Una corrida {c['estado']} no se puede aprobar.")
@@ -445,7 +445,7 @@ def detener_todo(con, actor, motivo=""):
 
 
 def quitar_paro(con):
-    """Solo la llama el panel, después de confirmar la contraseña."""
+    """Solo la llama el panel, con la sesión de la persona."""
     guardar_ajuste(con, "paro", {"activo": False})
     registrar(con, "panel", "stop_quitado")
 

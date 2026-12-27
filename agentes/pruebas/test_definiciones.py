@@ -11,8 +11,8 @@ AGENTES = Path(__file__).resolve().parents[1]
 RAIZ = AGENTES.parent
 CAMPOS_AGENTE = {"id", "nombre", "descripcion", "instrucciones", "modelo", "herramientas", "max_turnos", "max_minutos"}
 CAMPOS_PERFIL = {"id", "nombre", "descripcion", "agentes"}
-ESPERADOS = {"vendedor", "videos", "programador", "revisor", "producto"}
-PERFILES = {"ventas", "videos", "codigo", "mixto"}
+ESPERADOS = {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
+PERFILES = {"marketing", "ventas", "videos", "codigo", "mixto"}
 SITIOS = ("github.com", "anthropic.com", "claude.com", "claude.ai", "img.shields.io")
 
 PATRONES = {
@@ -93,7 +93,7 @@ class Definiciones(unittest.TestCase):
                 self.assertLessEqual(set(t.get("requiere_repo", [])), set(t["encargos"]))
 
     def test_tareas_ejemplo(self):
-        self.assertTrue(6 <= len(self.tareas) <= 8)
+        self.assertTrue(6 <= len(self.tareas) <= 9)
         self.assertEqual({t["agente"] for t in self.tareas.values()}, ESPERADOS)
         for nombre, t in self.tareas.items():
             with self.subTest(nombre):
