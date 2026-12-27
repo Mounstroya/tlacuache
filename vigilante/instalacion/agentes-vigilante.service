@@ -39,7 +39,8 @@ ReadWritePaths=/var/lib/agentes
 InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd
 RestrictSUIDSGID=yes
 # Segunda capa de red (la primera es red.py): metadatos de la nube y redes privadas. Si el servidor
-# de agentes está en una de estas redes, agregar su dirección con IPAddressAllow=.
+# de agentes está en una de estas redes, agregar su dirección con IPAddressAllow=. Con Docker en el mismo
+# equipo hace falta siempre: el puerto publicado se traduce a la IP interna del contenedor antes de este filtro.
 IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10
 LockPersonality=yes
 # No agregar RestrictNamespaces, ProtectKernelTunables, ProtectKernelLogs ni ProtectProc:
