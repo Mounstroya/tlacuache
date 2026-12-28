@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
-import { Error_, fecha, useAccion } from './util.jsx'
+import { Error_, Interruptor, avisar, fecha, useAccion } from './util.jsx'
 
 const seguro = window.isSecureContext
 const compatible = seguro && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -57,23 +57,23 @@ export default function Avisos() {
   })
 
   return (
-    <section><h2>Avisos en tu celular</h2>
+    <>
       <p>Te avisa cuando una corrida termina o se detiene, cuando algo espera tu aprobación y cuando te sobra uso.</p>
-      <p className="tenue">El aviso solo dice qué pasó, el número de la corrida y cuántas cosas hay, sin su contenido. En Android y computadora puedes aprobar o rechazar desde el mismo aviso; en iPhone, tócalo para abrirla.</p>
-      {!seguro && <p>Aquí no se pueden activar: el navegador solo permite avisos en páginas con HTTPS, y este panel está abierto con HTTP.</p>}
-      {seguro && !compatible && <p>Este navegador no los permite. En iPhone, primero agrega Tlacuache a la pantalla de inicio desde Compartir y ábrelo desde ahí.</p>}
-      <div className="fila acciones">
-        {puede && !instalada() && <button className="suave" onClick={async () => { await evento.prompt(); evento = null; setPuede(false) }}>Instalar la app</button>}
-        {compatible && d && !activo && <button disabled={a.ocupado} onClick={activar}>Activar avisos aquí</button>}
-        {activo && <button className="suave" disabled={a.ocupado} onClick={() => a.correr(async () => { setEnviado(false); await api('POST', `/avisos/${mio}/probar`); setEnviado(true); await traer() })}>Mandar uno de prueba</button>}
+      {!seguro && <p className="nota-estado">Aquí no se pueden activar: el navegador solo permite avisos en páginas con HTTPS, y este panel está abierto con HTTP.</p>}
+      {seguro && !compatible && <p className="nota-estado">Este navegador no los permite. En iPhone, primero agrega Tlacuache a la pantalla de inicio desde Compartir y ábrelo desde ahí.</p>}
+      <div className="fila suelta botones">
+        {puede && !instalada() && <button onClick={async () => { await evento.prompt(); evento = null; setPuede(false) }}>Instalar la app</button>}
+        {compatible && d && !activo && <button className="principal" disabled={a.ocupado} onClick={activar}>Activar avisos aquí</button>}
+        {activo && <button disabled={a.ocupado} onClick={() => a.correr(async () => { setEnviado(false); await api('POST', `/avisos/${mio}/probar`); setEnviado(true); await traer() })}>Mandar uno de prueba</button>}
       </div>
       {enviado && !a.error && <p role="status">Enviado. Debe llegar en unos segundos.</p>}
       <Error_ texto={a.error} />
+      {d?.dispositivos.length > 0 && <><h3>Dispositivos</h3><ul className="renglones">{d.dispositivos.map((x) => <li key={x.id} className="renglon">
+        <div className="cuerpo"><b>{x.nombre}</b>{x.id === mio && ' (este)'}<p className="tenue">{x.ultimo_ok ? `Último aviso: ${fecha(x.ultimo_ok)}` : 'Todavía sin avisos'}</p></div>
+        <button className="chico" disabled={a.ocupado} onClick={() => quitar(x.id)}>Quitar<span className="oculto"> {x.nombre}</span></button></li>)}</ul></>}
       {d && <Manana key={JSON.stringify(d.manana)} m={d.manana} onListo={traer} />}
-      {d?.dispositivos.length > 0 && <ul className="lista">{d.dispositivos.map((x) => <li key={x.id} className="fila arriba">
-        <span><b>{x.nombre}</b>{x.id === mio && ' (este)'}<br /><span className="tenue">{x.ultimo_ok ? `Último aviso: ${fecha(x.ultimo_ok)}` : 'Todavía sin avisos'}</span></span>
-        <button className="suave" disabled={a.ocupado} onClick={() => quitar(x.id)}>Quitar</button></li>)}</ul>}
-    </section>
+      <details><summary>Qué dice cada aviso</summary><p className="tenue">El aviso solo dice qué pasó, el número de la corrida y cuántas cosas hay, sin su contenido. En Android y computadora puedes aprobar o rechazar desde el mismo aviso; en iPhone, tócalo para abrirla.</p></details>
+    </>
   )
 }
 
@@ -81,12 +81,12 @@ function Manana({ m, onListo }) {
   const [d, setD] = useState(m)
   const { ocupado, error, correr } = useAccion()
   return (
-    <form onSubmit={(e) => { e.preventDefault(); correr(async () => { await api('POST', '/avisos/manana', d); await onListo() }) }}>
-      <label className="casilla"><input type="checkbox" checked={d.activo} onChange={(e) => setD({ ...d, activo: e.target.checked })} />
-        <span>Resumen de la mañana<span className="tenue">Desde las 22:00 guarda las corridas que terminan y el uso que te sobra, y te lo cuenta en un solo aviso. Lo que espera tu aprobación y lo que falla sí llega de noche. Si no hubo nada, no avisa.</span></span></label>
+    <form className="separado" onSubmit={(e) => { e.preventDefault(); correr(async () => { await api('POST', '/avisos/manana', d); avisar('Resumen guardado'); await onListo() }) }}>
+      <Interruptor nombre="Resumen de la mañana" valor={d.activo} onCambio={(activo) => setD({ ...d, activo })}>
+        Desde las 22:00 guarda las corridas que terminan y el uso que te sobra, y te lo cuenta en un solo aviso. Lo que espera tu aprobación y lo que falla sí llega de noche. Si no hubo nada, no avisa.</Interruptor>
       {d.activo && <label>A qué hora<input type="time" min="04:00" max="12:00" required value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} /></label>}
       <Error_ texto={error} />
-      {(d.activo !== m.activo || d.hora !== m.hora) && <div className="fila"><button disabled={ocupado}>Guardar resumen</button></div>}
+      {(d.activo !== m.activo || d.hora !== m.hora) && <button className="principal" disabled={ocupado}>Guardar resumen</button>}
     </form>
   )
 }

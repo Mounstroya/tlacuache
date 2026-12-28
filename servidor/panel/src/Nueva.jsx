@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { ir } from './App.jsx'
-import { Aviso, Error_, Estado, fecha, useAccion } from './util.jsx'
+import Icono from './Iconos.jsx'
+import { Aviso, Cabeza, Cara, Cargando, Error_, Estado, fecha, recortar, useAccion } from './util.jsx'
 
 /** Escala a 100 conservando la proporción; lo que falta por redondeo va a los de mayor residuo. */
 export function ajustar(partes) {
@@ -15,12 +16,17 @@ export function ajustar(partes) {
   return r
 }
 
+const PASOS = ['¿Qué quieres lograr?', '¿Quién trabaja?', 'Límites y horario']
+
 export default function Nueva({ recargar, automatico }) {
   const [cat, setCat] = useState(null)
   const [previas, setPrevias] = useState([])
   const [f, setF] = useState(null)
   const carga = useAccion()
   const envio = useAccion()
+  const [paso, setPaso] = useState(0)
+  const titulo = useRef(null)
+  const mover = (n) => { setPaso(n); envio.setError(''); requestAnimationFrame(() => { window.scrollTo(0, 0); titulo.current?.focus({ preventScroll: true }) }) }
 
   const cargar = () => carga.correr(async () => {
     const [c, p] = await Promise.all([api('GET', '/catalogo'), api('GET', '/corridas?limite=5')])
@@ -33,7 +39,7 @@ export default function Nueva({ recargar, automatico }) {
   useEffect(() => { cargar() }, [])
 
   if (carga.error) return <Aviso tipo="error" titulo="No se pudo preparar la corrida" accion={<button onClick={cargar}>Reintentar</button>}>{carga.error}</Aviso>
-  if (!f) return <p className="tenue">Cargando…</p>
+  if (!f) return <Cargando />
   if (!cat.perfiles.length) return <Aviso tipo="alerta" titulo="No hay perfiles activos">Activa o crea uno con el MCP administrador.</Aviso>
 
   const elegidos = cat.agentes.filter((a) => f.agentes[a.id])
@@ -54,6 +60,7 @@ export default function Nueva({ recargar, automatico }) {
   const orden = Object.keys(f.agentes)
   const enviar = (e) => {
     e.preventDefault()
+    if (paso < 2) return mover(paso + 1)
     envio.correr(async () => {
       const c = await api('POST', '/corridas', {
         objetivo: f.objetivo, perfil: f.perfil, reserva_semanal: Number(f.reserva), comunicacion: f.comunicacion,
@@ -64,71 +71,77 @@ export default function Nueva({ recargar, automatico }) {
     })
   }
 
+  const siguiente = <button className="principal" disabled={paso === 1 && suma !== 100}>Siguiente<Icono n="adelante" t={16} /></button>
   return (
-    <form className="nueva" onSubmit={enviar}>
-      <h1>Nueva corrida</h1>
-      {previas.length > 0 && <details className="tarjeta"><summary>Repetir una anterior</summary>
-        <ul className="lista">{previas.map((c) => (
-          <li key={c.id} className="fila arriba">
-            <span><span className="titulo">{c.objetivo}</span><br /><span className="tenue">{fecha(c.creada)} </span><Estado de={c.estado} rechazada={c.rechazada} /></span>
-            <button type="button" className="suave" disabled={envio.ocupado} onClick={() => envio.correr(async () => {
+    <>
+      <Cabeza volver={['#/', 'Inicio']} sobre="Encargo nuevo" titulo="Nueva corrida" />
+      {paso === 0 && previas.length > 0 && <details className="tarjeta formulario plegado"><summary>Repetir una anterior</summary>
+        <ul className="renglones">{previas.map((c) => (
+          <li key={c.id} className="renglon">
+            <div className="cuerpo"><p className="titulo">{recortar(c.objetivo, 120)}</p><p className="tenue">{fecha(c.creada)} <Estado de={c.estado} rechazada={c.rechazada} /></p></div>
+            <button type="button" className="chico" disabled={envio.ocupado} onClick={() => envio.correr(async () => {
               const n = await api('POST', `/corridas/${c.id}/repetir`); await recargar(); ir(`corrida/${n.id}`)
             })}>Repetir</button>
           </li>))}</ul></details>}
+      <form className="tarjeta formulario" onSubmit={enviar}>
+        <div className="pasos" aria-hidden="true">{PASOS.map((p, i) => <i key={p} className={i <= paso ? 'hecho' : ''} />)}</div>
+        <div className="cabeza-tarjeta"><h2 tabIndex="-1" ref={titulo}>{PASOS[paso]}</h2><span className="tenue">Paso {paso + 1} de 3</span></div>
 
-      <label>¿Qué quieres lograr?
-        <textarea rows="4" required maxLength="4000" value={f.objetivo} onChange={(e) => setF({ ...f, objetivo: e.target.value })}
-          placeholder="Por ejemplo: tres borradores de publicaciones sobre el punto de venta, sin precios." />
-      </label>
+        {paso === 0 && <>
+          <label>Objetivo
+            <textarea rows="4" required maxLength="4000" value={f.objetivo} onChange={(e) => setF({ ...f, objetivo: e.target.value })}
+              placeholder="Por ejemplo: tres borradores de publicaciones sobre el punto de venta, sin precios." />
+          </label>
+          <fieldset><legend>Perfil</legend>
+            <p className="tenue">{cat.como_se_ordena}</p>
+            <div className="opciones">{cat.perfiles.map((p) => (
+              <label key={p.id} className="opcion">
+                <input type="radio" name="perfil" checked={f.perfil === p.id} onChange={() => setF({ ...f, perfil: p.id, agentes: reparto(cat, p) })} />
+                <span><b>{p.nombre}</b><span>{p.descripcion}</span><span className="tenue">{p.explicacion}</span></span>
+              </label>))}</div>
+          </fieldset>
+          <Error_ texto={envio.error} />
+          <div className="fila fin">{siguiente}</div></>}
 
-      <fieldset><legend>Perfil</legend>
-        <p className="tenue">{cat.como_se_ordena}</p>
-        <div className="opciones">{cat.perfiles.map((p) => (
-          <label key={p.id} className="opcion">
-            <input type="radio" name="perfil" checked={f.perfil === p.id} onChange={() => setF({ ...f, perfil: p.id, agentes: reparto(cat, p) })} />
-            <span><b>{p.nombre}</b><span>{p.descripcion}</span><span className="tenue">{p.explicacion}</span></span>
-          </label>))}</div>
-      </fieldset>
+        {paso === 1 && <>
+          <p className="tenue">Trabajan uno a la vez. El porcentaje reparte los tokens de la corrida: quien ya gastó su parte espera mientras otro tenga tareas.</p>
+          {cat.agentes.map((a) => {
+            const x = f.agentes[a.id]
+            return (
+              <div key={a.id} className="reparto">
+                <div className="fila">
+                  <label className="casilla"><input type="checkbox" checked={!!x} onChange={() => alternar(a.id)} /><Cara id={a.id} /><span><b>{a.nombre}</b><span className="tenue">{a.descripcion}</span></span></label>
+                  {x && <span className="porcentaje"><input type="number" inputMode="numeric" min="1" max="100" required aria-label={`Porcentaje de ${a.nombre}`} value={x.porcentaje} onChange={(e) => cambiar(a.id, { porcentaje: e.target.value })} />%</span>}
+                </div>
+                {x && <details><summary>{x.encargo || x.repo ? 'Encargo particular, con cambios' : 'Darle un encargo particular'}</summary>
+                  <label>Qué le toca<textarea rows="3" maxLength="8000" value={x.encargo} onChange={(e) => cambiar(a.id, { encargo: e.target.value })} /></label>
+                  {cat.repos.length > 0 && <label>Repo<select value={x.repo} onChange={(e) => cambiar(a.id, { repo: e.target.value })}><option value="">Ninguno</option>{cat.repos.map((r) => <option key={r.nombre}>{r.nombre}</option>)}</select></label>}
+                </details>}
+              </div>)
+          })}
+          <div className="fila suma"><span className={suma === 100 ? 'bien' : 'error'} role="status">Suman {suma}%{suma !== 100 && '; deben sumar 100%'}</span>
+            {suma !== 100 && elegidos.length > 0 && <button type="button" onClick={cuadrar}>Ajustar a 100%</button>}</div>
+          <div className="fila"><button type="button" onClick={() => mover(0)}><Icono n="atras" t={16} />Atrás</button>{siguiente}</div></>}
 
-      <fieldset><legend>Agentes y su parte del uso</legend>
-        <p className="tenue">Trabajan uno a la vez. El porcentaje reparte los tokens de la corrida: quien ya gastó su parte espera mientras otro tenga tareas.</p>
-        {cat.agentes.map((a) => {
-          const x = f.agentes[a.id]
-          return (
-            <div key={a.id} className={x ? 'agente activo' : 'agente'}>
-              <div className="fila">
-                <label className="casilla"><input type="checkbox" checked={!!x} onChange={() => alternar(a.id)} /><span><b>{a.nombre}</b><span className="tenue">{a.descripcion}</span></span></label>
-                {x && <span className="porcentaje"><input type="number" inputMode="numeric" min="1" max="100" required aria-label={`Porcentaje de ${a.nombre}`} value={x.porcentaje} onChange={(e) => cambiar(a.id, { porcentaje: e.target.value })} />%</span>}
-              </div>
-              {x && <details><summary>{x.encargo ? 'Encargo particular' : 'Darle un encargo particular'}</summary>
-                <label>Qué le toca<textarea rows="3" maxLength="8000" value={x.encargo} onChange={(e) => cambiar(a.id, { encargo: e.target.value })} /></label>
-                {cat.repos.length > 0 && <label>Repo<select value={x.repo} onChange={(e) => cambiar(a.id, { repo: e.target.value })}><option value="">Ninguno</option>{cat.repos.map((r) => <option key={r.nombre}>{r.nombre}</option>)}</select></label>}
-              </details>}
-            </div>)
-        })}
-        <div className="fila suma"><span className={suma === 100 ? '' : 'error'}>Suman {suma}%{suma !== 100 && '; deben sumar 100%'}</span>
-          {suma !== 100 && elegidos.length > 0 && <button type="button" className="suave" onClick={cuadrar}>Ajustar a 100%</button>}</div>
-      </fieldset>
-
-      <label>Reserva semanal para ti
-        <span className="porcentaje"><input type="number" inputMode="numeric" min={cat.limites.reserva_semanal} max="95" required value={f.reserva} onChange={(e) => setF({ ...f, reserva: e.target.value })} />%</span>
-        <span className="tenue">Los agentes no tocan esta parte. Sugerida: {cat.limites.reserva_semanal}%. Aquí puedes subirla; bajarla se hace en Ajustes.</span>
-      </label>
-
-      <fieldset><legend>Horario</legend>
-        <label className="casilla"><input type="checkbox" checked={f.conHorario} onChange={(e) => setF({ ...f, conHorario: e.target.checked })} /><span>Trabajar solo en un horario</span></label>
-        {f.conHorario && <div className="fila horas">
-          <label>Desde<input type="time" required value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} /></label>
-          <label>Hasta<input type="time" required value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} /></label></div>}
-      </fieldset>
-
-      <label className="casilla"><input type="checkbox" checked={f.comunicacion} onChange={(e) => setF({ ...f, comunicacion: e.target.checked })} />
-        <span>Que se comuniquen<span className="tenue">Leen los resultados y notas de los demás. Hasta {cat.limites.tope_notas} notas.</span></span></label>
-
-      <Error_ texto={envio.error} />
-      <button className="principal ancho" disabled={envio.ocupado || suma !== 100}>{envio.ocupado ? 'Guardando…' : automatico ? 'Crear corrida' : 'Guardar propuesta'}</button>
-      <p className="tenue">{automatico ? 'Empieza sola: el modo Automático está encendido.' : 'Todavía no arranca: en el siguiente paso la revisas y la apruebas.'}</p>
-    </form>
+        {paso === 2 && <>
+          <label>Reserva semanal para ti
+            <span className="porcentaje"><input type="number" inputMode="numeric" min={cat.limites.reserva_semanal} max="95" required value={f.reserva} onChange={(e) => setF({ ...f, reserva: e.target.value })} />%</span>
+            <span className="tenue">Los agentes no tocan esta parte: paran cuando tu semana llega a {100 - (Number(f.reserva) || 0)}% usado. Sugerida: {cat.limites.reserva_semanal}%. Aquí puedes subirla; bajarla se hace en Ajustes.</span>
+          </label>
+          <fieldset><legend>Horario</legend>
+            <label className="casilla"><input type="checkbox" checked={f.conHorario} onChange={(e) => setF({ ...f, conHorario: e.target.checked })} /><span>Trabajar solo en un horario</span></label>
+            {f.conHorario && <div className="pareja">
+              <label>Desde<input type="time" required value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} /></label>
+              <label>Hasta<input type="time" required value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} /></label></div>}
+          </fieldset>
+          <label className="casilla"><input type="checkbox" checked={f.comunicacion} onChange={(e) => setF({ ...f, comunicacion: e.target.checked })} />
+            <span>Que se comuniquen<span className="tenue">Leen los resultados y notas de los demás. Hasta {cat.limites.tope_notas} notas.</span></span></label>
+          <Error_ texto={envio.error} />
+          <p className="tenue">{automatico ? 'Empieza sola: el modo Automático está encendido.' : 'Todavía no arranca: en el siguiente paso la revisas y la apruebas.'}</p>
+          <div className="fila"><button type="button" onClick={() => mover(1)}><Icono n="atras" t={16} />Atrás</button>
+            <button className="principal" disabled={envio.ocupado || suma !== 100}>{envio.ocupado ? 'Guardando…' : automatico ? 'Crear corrida' : 'Guardar propuesta'}</button></div></>}
+      </form>
+    </>
   )
 }
 

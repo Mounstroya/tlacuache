@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
-import { Aviso, Vacio, duracion, fecha, leerZona, numero, useAccion } from './util.jsx'
+import { Aviso, Bloque, Cabeza, Cara, Cargando, Vacio, colorAgente, duracion, fecha, leerZona, numero, plural, useAccion } from './util.jsx'
 
 const enZona = (s, o) => new Intl.DateTimeFormat('es-MX', { timeZone: leerZona(), hourCycle: 'h23', ...o }).format(s * 1000)
 const hora = (s) => enZona(s, { hour: '2-digit', minute: '2-digit' })
@@ -48,7 +48,7 @@ function Linea({ v, marcas, momento, etiqueta }) {
           <text x={izq - 8} y={y(n) + 4} textAnchor="end">{n}%</text></g>)}
         {marcas.map((m) => <g key={m.t}>{m.raya && <line className="reja" x1={x(m.t)} x2={x(m.t)} y1={y(100)} y2={y(0)} />}
           {m.texto && <text x={x(m.en ?? m.t)} y={alto - 8} textAnchor="middle">{m.texto}</text>}</g>)}
-        <line className="limite" x1={izq} x2={ancho - der} y1={y(v.tope)} y2={y(v.tope)} />
+        <line className="limite-raya" x1={izq} x2={ancho - der} y1={y(v.tope)} y2={y(v.tope)} />
         <text className="fuerte" x={izq + 6} y={y(v.tope) - 6}>Los agentes paran en {pct(v.tope)}</text>
         {fin && <><line className="pronostico" x1={x(ultimo[0])} y1={y(ultimo[1])} x2={x(fin[0])} y2={y(fin[1])} />
           <circle className="hueco" cx={x(fin[0])} cy={y(fin[1])} r="4" /></>}
@@ -60,6 +60,14 @@ function Linea({ v, marcas, momento, etiqueta }) {
     </div>
   )
 }
+
+/** De un vistazo: lo usado, lo que queda para los agentes y tu reserva. La leyenda va aparte para que nada se encime. */
+const Tramos = ({ v, reserva }) => (
+  <>
+    <div className="barra gruesa" aria-hidden="true"><i style={{ width: `${Math.min(100, v.usado)}%` }} /><i className="reserva" style={{ width: `${100 - v.tope}%` }} /></div>
+    <p className="leyenda"><span><i className="l-usado" />Usado: {pct(v.usado)}</span><span><i className="l-libre" />Para los agentes: {pct(Math.max(0, v.tope - v.usado))}</span><span><i className="l-reserva" />{reserva}: {pct(100 - v.tope)}</span></p>
+  </>
+)
 
 const Tabla = ({ titulo, cabezas, filas }) => (
   <details><summary>{titulo}</summary><div className="tabla"><table><thead><tr>{cabezas.map((c) => <th key={c}>{c}</th>)}</tr></thead>
@@ -82,7 +90,7 @@ function horas(inicia, reinicia) {
 const resumidos = (p) => p.filter((_, i) => i % Math.ceil(p.length / 24) === 0 || i === p.length - 1)
 
 function Semana({ s }) {
-  if (!s) return <Vacio titulo="Sin lectura de la semana">Aparece cuando el vigilante lea tu uso.</Vacio>
+  if (!s) return <Vacio icono="uso" titulo="Sin lectura de la semana">Aparece cuando el vigilante lea tu uso.</Vacio>
   const f = s.pronostico
   return (
     <>
@@ -91,6 +99,7 @@ function Semana({ s }) {
         <p>{f.se_acaba ? `A este ritmo llegas a 100 % ${fecha(f.se_acaba)}, antes del reinicio.` : `A este ritmo terminas la semana en ${pct(Math.round(f.al_final))}.`} {f.sobra > 0 && (f.al_final < s.tope
           ? `De lo que sobra, ${numero(Math.round(s.tope - f.al_final))} puntos son para los agentes y el resto es tu reserva.` : 'Todo eso es tu reserva: los agentes ya no trabajarían.')}</p>
         <p className="tenue">Vas a {numero(f.por_dia)} puntos por día. Si gastaras parejo, hoy irías en {pct(Math.round(f.parejo))} y vas en {pct(s.usado)}. Es una estimación con tu promedio de la semana.</p></>}
+      <Tramos v={s} reserva="Reserva para ti" />
       <Linea v={s} marcas={dias(s.inicia, s.reinicia)} momento={fecha} etiqueta={`Uso de la semana: ${pct(s.usado)}. Los agentes paran en ${pct(s.tope)}.`} />
       {f && !f.pronto && <p className="leyenda"><span><i className="l-uso" />Usado</span><span><i className="l-pronostico" />Al ritmo actual</span></p>}
       <p className="tenue">Se reinicia {fecha(s.reinicia)}.</p>
@@ -102,11 +111,12 @@ function Semana({ s }) {
 }
 
 function Cinco({ s, ahora }) {
-  if (!s) return <Vacio titulo="Sin ventana abierta">Empieza con tu próximo mensaje a Claude o la próxima tarea.</Vacio>
+  if (!s) return <Vacio icono="reloj" titulo="Sin ventana abierta">Empieza con tu próximo mensaje a Claude o la próxima tarea.</Vacio>
   return (
     <>
       <p className="cifra">{pct(s.usado)} <span>usado</span></p>
       <p>Se reinicia a las {hora(s.reinicia)}, en {duracion(s.reinicia - ahora)}.</p>
+      <Tramos v={s} reserva="Donde ya no trabajan" />
       <Linea v={s} marcas={horas(s.inicia, s.reinicia)} momento={hora} etiqueta={`Ventana de 5 horas: ${pct(s.usado)}. Los agentes paran en ${pct(s.tope)}.`} />
       <Tabla titulo="Ver en tabla" cabezas={['Hora', 'Usado']} filas={[...resumidos(s.puntos).map((p) => [hora(p[0]), pct(p[1])]), ['Tope de los agentes', pct(s.tope)]]} />
     </>
@@ -120,7 +130,7 @@ function PorDia({ lista, desde }) {
   const [i, setI] = useState(null)
   const total = (d) => d.tu + d.agentes + d.sin_dato
   const hay = lista.some((d) => total(d) > 0)
-  if (!hay) return <Vacio titulo="Todavía no hay historial">{desde ? `Se guarda desde ${fecha(desde)}. Aquí aparece en cuanto se mueva tu uso.` : 'Empieza a llenarse con la primera lectura del vigilante.'}</Vacio>
+  if (!hay) return <Vacio icono="uso" titulo="Todavía no hay historial">{desde ? `Se guarda desde ${fecha(desde)}. Aquí aparece en cuanto se mueva tu uso.` : 'Empieza a llenarse con la primera lectura del vigilante.'}</Vacio>
   const alto = 200, izq = 32, arr = 12, aba = 26
   const mayor = Math.max(...lista.map(total))
   const paso = [1, 2, 5, 10, 20, 25, 50].find((n) => mayor / n <= 4) || 50
@@ -161,17 +171,18 @@ function PorDia({ lista, desde }) {
 }
 
 function Agentes({ lista }) {
-  if (!lista.length) return <Vacio titulo="Todavía no hay tareas terminadas">Aquí verás qué agente te sirve más y cuánto gasta.</Vacio>
+  if (!lista.length) return <Vacio icono="espacios" titulo="Todavía no hay tareas terminadas">Aquí verás qué agente te sirve más y cuánto gasta.</Vacio>
   const con = lista.filter((a) => a.sirve !== null)
   return (
     <>
-      {con.length ? <ul className="barras">{con.map((a) => (
-        <li key={a.agente}>
-          <p className="fila"><span><b>{a.nombre}</b> <span className="tenue">{a.respuestas} {a.respuestas === 1 ? 'respuesta' : 'respuestas'}{a.respuestas < 3 && ', aún son pocas'}</span></span></p>
-          <div className="fila"><span className="riel"><i style={{ width: `${a.sirve}%` }} /></span><b>{a.sirve} %</b></div>
+      {con.length ? <ul className="renglones">{con.map((a) => (
+        <li key={a.agente} className={`renglon ${colorAgente(a.agente)}`}><Cara id={a.agente} /><div className="cuerpo">
+          <div className="fila"><b>{a.nombre}</b><b>{a.sirve} %</b></div>
+          <div className="barra suya" aria-hidden="true"><i style={{ width: `${a.sirve}%` }} /></div>
+          <p className="tenue">{a.respuestas} {a.respuestas === 1 ? 'respuesta' : 'respuestas'}{a.respuestas < 3 && ', aún son pocas'} · gastó {plural(a.puntos, 'punto', 'puntos')}</p></div>
         </li>))}</ul> : <p>Todavía no hay respuestas tuyas. Se llena cuando contestas «¿Te sirvió?» o usas y descartas tarjetas.</p>}
       {con.length > 0 && <p className="tenue">100 % es que todo te sirvió. Cuenta tus respuestas y las tarjetas que usas o descartas.</p>}
-      <Tabla titulo="Ver cuánto gasta cada uno" cabezas={['Agente', 'Terminadas', 'Fallaron', 'Puntos', 'Minutos']} filas={lista.map((a) => [a.nombre, a.terminadas, a.fallidas, numero(a.puntos), numero(a.minutos)])} />
+      <Tabla titulo="Ver en tabla cuánto gasta cada uno" cabezas={['Agente', 'Terminadas', 'Fallaron', 'Puntos', 'Minutos']} filas={lista.map((a) => [a.nombre, a.terminadas, a.fallidas, numero(a.puntos), numero(a.minutos)])} />
       <p className="tenue">Últimos 90 días. Los puntos son aproximados e incluyen lo que tú usaste al mismo tiempo.</p>
     </>
   )
@@ -188,14 +199,14 @@ export default function Uso() {
   }, [])
   return (
     <>
-      <h1>Uso</h1>
+      <Cabeza sobre="Consumo del plan" titulo="Uso">Lo que llevas, lo que queda y hasta dónde pueden llegar los agentes.</Cabeza>
       {error && <Aviso tipo="error" titulo={g ? 'Los datos pueden estar viejos' : 'No se pudo cargar'} accion={<button onClick={traer}>Reintentar</button>}>{error}</Aviso>}
-      {!g && !error && <p className="tenue">Cargando…</p>}
-      {g && <div className="tablero">
-        <section className="tarjeta"><h2>Tu semana</h2><Semana s={g.semana} /></section>
-        <section className="tarjeta"><h2>Ventana de 5 horas</h2><Cinco s={g.cinco_horas} ahora={g.ahora} /></section>
-        <section className="tarjeta"><h2>Quién lo gastó</h2><PorDia lista={g.dias} desde={g.desde} /></section>
-        <section className="tarjeta"><h2>Qué agente te sirve más</h2><Agentes lista={g.agentes} /></section>
+      {!g && !error && <Cargando />}
+      {g && <div className="graficas">
+        <Bloque titulo="Tu semana"><Semana s={g.semana} /></Bloque>
+        <Bloque titulo="Ventana de 5 horas"><Cinco s={g.cinco_horas} ahora={g.ahora} /></Bloque>
+        <Bloque titulo="Quién lo gastó"><PorDia lista={g.dias} desde={g.desde} /></Bloque>
+        <Bloque titulo="Qué agente te sirve más"><Agentes lista={g.agentes} /></Bloque>
       </div>}
     </>
   )

@@ -1,65 +1,59 @@
 import { useState } from 'react'
 import { api } from './api.js'
-import { Aviso, Confirmar, Estado, Error_, Sirvio, Vacio, duracion, fecha, numero, useAccion } from './util.jsx'
+import { Bloque, Cabeza, Cara, Confirmar, Estado, Error_, Sirvio, Vacio, avisar, duracion, fecha, nombreAgente, numero, plural, recortar, useAccion } from './util.jsx'
+import Icono from './Iconos.jsx'
+import { EstadoEspacio } from './Espacios.jsx'
 import { Tareas } from './Corridas.jsx'
 import { Diferencias } from './Ajustes.jsx'
 import { Tarjeta } from './Bandeja.jsx'
 import Pedir from './Pedir.jsx'
 
 const ORIGEN = { admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' }
-const EN_ESPACIO = { encendido: 'Encendido', pausa: 'En pausa' }
 const TIPOS = { limites: 'límites', espacio: 'espacio', repo: 'repo permitido' }
 
 export default function Inicio({ r, recargar }) {
-  const hay = r.propuestas.length + r.pedidos.length + r.cambios.length > 0
+  const automatico = r.modo === 'automatico'
+  const pendientes = r.propuestas.length + r.pedidos.length + r.cambios.length
+  const encendidos = r.espacios.filter((e) => e.estado !== 'apagado')
   return (
     <>
-      <h1 className="oculto">Inicio</h1>
-      {!r.vigilante.conectado && <Aviso tipo="alerta" titulo="Vigilante desconectado">
-        {r.vigilante.ultimo_latido ? `Su última señal fue hace ${duracion(r.ahora - r.vigilante.ultimo_latido)}. ` : 'Todavía no se ha conectado. '}
-        Sin él no corre ninguna tarea. Revisa que su servicio esté encendido en el equipo.</Aviso>}
-      {r.vigilante.conectado && r.vigilante.estado === 'bloqueado' && <Aviso tipo="alerta" titulo="El vigilante está bloqueado"
-        accion={r.vigilante.corrida_id && <a className="boton" href={`#/corrida/${r.vigilante.corrida_id}`}>Ver la corrida</a>}>
-        {r.vigilante.motivo || 'No informó el motivo; está en su registro.'} Revísalo y, si quieres insistir, aprueba la corrida otra vez.</Aviso>}
-      {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} automatico={r.modo === 'automatico'} />}
-      <div className="columnas">
-        <div>
-          <Pedir recargar={recargar} automatico={r.modo === 'automatico'} />
-          {hay && <PorDecidir r={r} recargar={recargar} />}
-          {r.bandeja.total > 0 && <section>
-            <h2>Resultados por ver</h2>
-            <ul className="lista">{r.bandeja.lista.slice(0, 3).map((h) => <Tarjeta key={h.id} h={h} r={r} alCambiar={recargar} />)}</ul>
-            {r.bandeja.total > 3 && <p><a className="boton suave" href="#/bandeja">Ver las {r.bandeja.total}</a></p>}
-          </section>}
-          <section>
-            <h2>Corrida actual</h2>
-            {r.corrida ? <Actual c={r.corrida} /> :
-              <Vacio titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
-                Pídela arriba con tus palabras o créala a mano. {r.modo === 'automatico' ? 'Empieza sola: el modo Automático está encendido.' : 'No arranca hasta que la apruebes.'}</Vacio>}
-          </section>
-          {r.espacios.some((e) => e.estado !== 'apagado') && <section>
-            <h2>Espacios</h2>
-            <ul className="lista">{r.espacios.filter((e) => e.estado !== 'apagado').map((e) => <li key={e.id} className="tarjeta">
-              <div className="fila arriba"><a className="titulo" href={`#/espacios/${e.id}`}>{e.nombre}</a><span className={`estado ${e.estado === 'pausa' ? 'e-pausada' : 'e-terminada'}`}>{EN_ESPACIO[e.estado]}</span></div>
-              <p className="tenue">{e.situacion}</p></li>)}</ul>
-          </section>}
-          {r.fila.length > 0 && <section>
-            <h2>En la fila</h2>
+      <Cabeza sobre={new Intl.DateTimeFormat('es-MX', { timeZone: r.zona_horaria, weekday: 'long', day: 'numeric', month: 'long' }).format(r.ahora * 1000)} titulo="Inicio"
+        accion={<a className="boton" href="#/nueva"><Icono n="mas" t={18} />Nueva corrida</a>} />
+      <div className="inicio">
+        <div className="columna">
+          <Bloque className="en-actual" titulo="Qué está pasando ahora" icono="reloj" lado={r.corrida && <Estado de={r.corrida.estado} rechazada={r.corrida.rechazada} />}>
+            {r.corrida ? <Actual c={r.corrida} ahora={r.ahora} /> :
+              <Vacio icono="reloj" titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
+                Pídela con tus palabras o créala a mano. {automatico ? 'Empieza sola: el modo Automático está encendido.' : 'No arranca hasta que la apruebes.'}</Vacio>}
+          </Bloque>
+          {pendientes > 0 && <PorDecidir r={r} pendientes={pendientes} recargar={recargar} />}
+          {r.fila.length > 0 && <Bloque className="en-fila" titulo="En la fila" icono="fila" lado={<span className="etiqueta ambar">{r.fila.length} esperando</span>}>
             <p className="tenue">Ya están aprobadas. Empiezan solas, una tras otra.</p>
-            <ol className="lista">{r.fila.map((c) => <li key={c.id} className="tarjeta"><div className="fila arriba">
-              <a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de="en_fila" /></div></li>)}</ol>
-          </section>}
+            <ol className="renglones">{r.fila.map((c) => <li key={c.id} className="renglon"><span className="etiqueta">#{c.id}</span>
+              <div className="cuerpo"><a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo, 140)}</a><p className="tenue">{plural(c.tareas_total, 'tarea', 'tareas')}</p></div></li>)}</ol>
+          </Bloque>}
+          {encendidos.length > 0 && <Bloque className="en-espacios" titulo="Espacios" icono="espacios" lado={<a className="enlace" href="#/espacios">Ver todos</a>}>
+            <ul className="renglones">{encendidos.map((e) => <li key={e.id} className="renglon"><div className="cuerpo">
+              <div className="fila arriba"><a className="titulo" href={`#/espacios/${e.id}`}>{e.nombre}</a><EstadoEspacio e={e} r={r} /></div>
+              <p className="tenue">{e.situacion}</p></div></li>)}</ul>
+          </Bloque>}
+        </div>
+        <div className="columna">
+          <Pedir recargar={recargar} automatico={automatico} />
+          <Uso r={r} />
+          {r.bandeja.total > 0 && <Bloque className="en-resultados" titulo="Resultados por ver" icono="bandeja" lado={<a className="enlace" href="#/bandeja">{r.bandeja.total > 3 ? `Ver las ${r.bandeja.total}` : 'Ver bandeja'}<Icono n="adelante" t={16} /></a>}>
+            <ul className="hallazgos">{r.bandeja.lista.slice(0, 3).map((h) => <Tarjeta key={h.id} h={h} r={r} alCambiar={recargar} />)}</ul>
+          </Bloque>}
           {r.por_calificar.length > 0 && <PorCalificar lista={r.por_calificar} recargar={recargar} />}
         </div>
-        <Uso r={r} />
       </div>
+      {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} automatico={automatico} />}
     </>
   )
 }
 
 // «Ahora no» guarda la hora del reinicio semanal: el aviso no vuelve antes en este navegador.
 const ocultoHasta = () => { try { return Number(localStorage.getItem('aviso_oculto_hasta')) || 0 } catch { return 0 } }
-const recortar = (t) => t.length > 90 ? `${t.slice(0, 89)}…` : t
 
 function Sobrante({ s, ahora, automatico }) {
   const [hasta, setHasta] = useState(ocultoHasta)
@@ -69,7 +63,8 @@ function Sobrante({ s, ahora, automatico }) {
     try { localStorage.setItem('aviso_oculto_hasta', s.reinicia) } catch { /* sin almacenamiento */ }
   }
   return (
-    <div className="aviso a-info" role="status">
+    <div className="aviso a-sobra" role="status">
+      <Icono n="idea" />
       <div>
         <strong>Te sobra uso esta semana</strong>
         <p>Quedan {numero(s.puntos)} puntos antes de tu tope y la semana se reinicia {fecha(s.reinicia)}. {s.corridas.length > 0
@@ -86,97 +81,115 @@ function Sobrante({ s, ahora, automatico }) {
 
 function Uso({ r }) {
   const { uso, limites_efectivos: lim } = r
-  if (!uso) return <section><h2>Uso del plan</h2><Vacio titulo="Sin lecturas todavía">
-    Aparecerán cuando el vigilante se conecte y lea tu uso.</Vacio></section>
+  const mas = <a className="enlace" href="#/uso" aria-label="Ver gráficas y pronóstico del uso">Ver uso<Icono n="adelante" t={16} /></a>
+  if (!uso) return <Bloque className="en-uso" titulo="Uso del plan" icono="uso" lado={mas}><Vacio icono="uso" titulo="Sin lecturas todavía">
+    Aparecerán cuando el vigilante se conecte y lea tu uso.</Vacio></Bloque>
   const edad = uso.leido_en ? r.ahora - uso.leido_en : Infinity
   const vieja = edad > r.lectura_max_segundos
   const problema = !r.uso_vigente ? 'La última lectura falló; se muestra la anterior.' : !uso.confiable ? 'El vigilante marcó esta lectura como no confiable.'
     : vieja ? 'La lectura es demasiado vieja para iniciar tareas.' : ''
   return (
-    <section>
-      <h2>Uso del plan</h2>
-      <Medidor nombre="Semana" v={uso.semanal} tope={100 - lim.reserva_semanal} nota={`Reserva para ti: ${numero(lim.reserva_semanal)}%`} ahora={r.ahora} />
-      <Medidor nombre="Ventana de 5 horas" v={uso.cinco_horas} tope={lim.tope_cinco_horas} nota={`No empiezan otra tarea desde ${numero(lim.tope_cinco_horas - r.margen_arranque)}% y paran en ${numero(lim.tope_cinco_horas)}%`} ahora={r.ahora} />
+    <Bloque className="en-uso" titulo="Uso del plan" icono="uso" lado={mas}>
+      <div className="medidores">
+        <Medidor nombre="Semana" v={uso.semanal} tope={100 - lim.reserva_semanal} nota={`Reserva para ti: ${numero(lim.reserva_semanal)}%`} ahora={r.ahora} />
+        <Medidor nombre="Ventana de 5 horas" v={uso.cinco_horas} tope={lim.tope_cinco_horas} nota={`No empiezan otra tarea desde ${numero(lim.tope_cinco_horas - r.margen_arranque)}%`} ahora={r.ahora} />
+      </div>
       <p className={problema ? 'error' : 'tenue'}>{uso.leido_en ? `Leído hace ${duracion(edad)}` : 'Sin hora de lectura'}{uso.plan ? ` · ${uso.plan}` : ''}. {problema}</p>
-      {r.vigilante.conectado && <p className="tenue">Vigilante conectado{r.vigilante.estado ? ` · ${r.vigilante.estado}` : ''}.</p>}
-      <p><a href="#/uso">Ver gráficas y pronóstico</a></p>
       {uso.uso_extra && <p className="error">El uso extra está encendido y podría generar cobros. No se iniciará nada.</p>}
-    </section>
+    </Bloque>
   )
 }
 
 function Medidor({ nombre, v, tope, nota, ahora }) {
   const usado = v?.usado
-  if (usado == null) return <div className="medidor"><div className="fila"><span>{nombre}</span><b>Sin dato</b></div></div>
+  if (usado == null) return <div className="medidor"><span className="anillo vacio-anillo"><b>—</b></span><div><strong>{nombre}</strong><p>Sin dato</p></div></div>
   const libre = Math.max(0, tope - usado)
   return (
     <div className="medidor">
-      <div className="fila"><span>{nombre}</span><b>{numero(usado)}%</b></div>
-      <div className="barra" role="img" aria-label={`${nombre}: usado ${numero(usado)}%, límite de los agentes ${numero(tope)}%`}>
-        <i className={usado >= tope ? 'usado lleno' : 'usado'} style={{ width: `${Math.min(100, usado)}%` }} />
-        <i className="reserva" style={{ width: `${100 - tope}%` }} />
+      <span className={usado >= tope ? 'anillo lleno' : 'anillo'} role="img" aria-label={`${nombre}: usado ${numero(usado)}%, límite de los agentes ${numero(tope)}%`}
+        style={{ '--usado': Math.min(100, usado), '--tope': Math.max(tope, Math.min(100, usado)) }}><b>{numero(usado)}%</b></span>
+      <div><strong>{nombre}</strong>
+        <p>{libre > 0 ? `Los agentes paran en ${numero(tope)}%: quedan ${numero(libre)} puntos.` : `Ya no queda uso para los agentes: paran en ${numero(tope)}%.`}</p>
+        <p>{nota}.</p>
+        {v.reinicia && <p>Reinicia {fecha(v.reinicia)}{v.reinicia > ahora ? `, en ${duracion(v.reinicia - ahora)}` : ''}.</p>}
       </div>
-      <p>{libre > 0 ? `Quedan ${numero(libre)} puntos para los agentes.` : 'Ya no queda uso para los agentes.'} {nota}.</p>
-      {v.reinicia && <p>Reinicia {fecha(v.reinicia)}{v.reinicia > ahora ? `, en ${duracion(v.reinicia - ahora)}` : ''}.</p>}
     </div>
   )
 }
 
-function Actual({ c }) {
+function Actual({ c, ahora }) {
+  const trabaja = c.tareas.find((t) => t.estado === 'corriendo')
+  const avance = c.tareas_total ? Math.round(c.tareas_hechas / c.tareas_total * 100) : 0
   return (
-    <div className="tarjeta">
-      <div className="fila arriba"><a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de={c.estado} /></div>
+    <>
+      <p className="tenue">Corrida #{c.id}{c.config.espacio && ` · ronda ${c.config.espacio.ronda} de ${c.config.espacio.nombre}`}</p>
+      <a className="objetivo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo, 180)}</a>
       {c.motivo && <p className="nota-estado">{c.motivo}</p>}
-      <p className="tenue">{c.tareas_hechas} de {c.tareas_total} tareas · {numero(c.tokens)} tokens · {numero(c.minutos)} min</p>
+      <div className="fila suelta tenue">
+        {trabaja && <span className="etiqueta azul"><i className="luz" />{nombreAgente(trabaja.agente)} {c.estado === 'corriendo' ? 'trabajando' : 'cerrando'}</span>}
+        {c.iniciada && <span>Empezó hace {duracion(ahora - c.iniciada)}</span>}
+        <span>{numero(c.tokens)} tokens</span>
+      </div>
+      <div className="fila avance"><b>Avance</b><span>{c.tareas_hechas} de {c.tareas_total} tareas</span></div>
+      <div className="barra" role="img" aria-label={`Avance: ${avance}%`}><i style={{ width: `${avance}%` }} /></div>
       <Tareas c={c} compacto />
-      <a className="boton suave" href={`#/corrida/${c.id}`}>Ver detalle, notas y controles</a>
-    </div>
+      <a className="enlace" href={`#/corrida/${c.id}`}>Ver detalle, notas y controles<Icono n="adelante" t={16} /></a>
+    </>
   )
 }
 
-function PorDecidir({ r, recargar }) {
+function PorDecidir({ r, pendientes, recargar }) {
   const [dialogo, setDialogo] = useState(null)
   const { error, correr, ocupado } = useAccion()
-  const hacer = async (ruta, cuerpo) => { await api('POST', ruta, cuerpo); await recargar() }
+  const hacer = async (ruta, cuerpo, dicho) => { await api('POST', ruta, cuerpo); avisar(dicho); await recargar() }
   return (
-    <section>
-      <h2>Por decidir</h2>
+    <Bloque className="en-decidir" titulo="Por decidir" icono="decidir" lado={<span className="etiqueta ambar">{plural(pendientes, 'pendiente', 'pendientes')}</span>}>
       <Error_ texto={error} />
-      <ul className="lista">
+      <ul className="renglones">
         {r.propuestas.map((c) => (
-          <li key={`c${c.id}`} className="tarjeta">
-            <div className="fila arriba"><a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de={c.estado} /></div>
-            <p className="tenue">{c.tareas_total} {c.tareas_total === 1 ? 'tarea' : 'tareas'} · reserva {c.config.topes.reserva_semanal}% · {ORIGEN[c.origen] || 'creada por ti'}</p>
-            <a className="boton principal" href={`#/corrida/${c.id}`}>Revisar y decidir</a>
+          <li key={`c${c.id}`} className="renglon">
+            <Cara id={c.config.agentes[0]?.agente} />
+            <div className="cuerpo">
+              <p className="tenue">{c.estado === 'borrador' ? 'Borrador' : 'Propuesta'} #{c.id} · {ORIGEN[c.origen] || 'creada por ti'}</p>
+              <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo, 160)}</a>
+              <p className="tenue">{plural(c.tareas_total, 'tarea', 'tareas')} · reserva {c.config.topes.reserva_semanal}%</p>
+              <a className="boton principal" href={`#/corrida/${c.id}`}>Revisar y decidir</a>
+            </div>
           </li>))}
         {r.pedidos.map((p) => (
-          <li key={`p${p.id}`} className="tarjeta">
-            <p className="tenue">{p.agente} pide permiso en la corrida <a href={`#/corrida/${p.corrida_id}`}>#{p.corrida_id}</a></p>
-            <p className="texto">{p.texto}</p>
-            <div className="fila">
-              <button onClick={() => setDialogo({ p, aprobado: true })}>Aprobar</button>
-              <button className="suave" onClick={() => setDialogo({ p, aprobado: false })}>Rechazar</button>
+          <li key={`p${p.id}`} className="renglon">
+            <Cara id={p.agente} />
+            <div className="cuerpo">
+              <p className="tenue">{nombreAgente(p.agente)} pide permiso en la corrida <a href={`#/corrida/${p.corrida_id}`}>#{p.corrida_id}</a></p>
+              <p className="texto">{p.texto}</p>
+              <div className="fila suelta botones">
+                <button className="tono" onClick={() => setDialogo({ p, aprobado: true })}>Aprobar</button>
+                <button onClick={() => setDialogo({ p, aprobado: false })}>Rechazar</button>
+              </div>
             </div>
           </li>))}
         {r.cambios.map((x) => (
-          <li key={`x${x.id}`} className="tarjeta">
-            <strong>Cambio de configuración: {TIPOS[x.tipo] || x.tipo}</strong>
-            <p className="nota-estado">{x.razones.join(' ')}</p>
-            <Diferencias cambios={x.resumen} />
-            <div className="fila">
-              <button onClick={() => setDialogo({ x })}>Aprobar</button>
-              <button className="suave" disabled={ocupado} onClick={() => correr(() => hacer(`/cambios/${x.id}`, { aprobar: false }))}>Rechazar</button>
+          <li key={`x${x.id}`} className="renglon">
+            <span className="cuadro-icono"><Icono n="ajustes" t={18} /></span>
+            <div className="cuerpo">
+              <strong>Cambio de configuración: {TIPOS[x.tipo] || x.tipo}</strong>
+              <p className="nota-estado">{x.razones.join(' ')}</p>
+              <Diferencias cambios={x.resumen} />
+              <div className="fila suelta botones">
+                <button className="tono" onClick={() => setDialogo({ x })}>Aprobar</button>
+                <button disabled={ocupado} onClick={() => correr(() => hacer(`/cambios/${x.id}`, { aprobar: false }, 'Cambio rechazado'))}>Rechazar</button>
+              </div>
             </div>
           </li>))}
       </ul>
       {dialogo?.p && <Confirmar titulo={dialogo.aprobado ? 'Aprobar el pedido' : 'Rechazar el pedido'} clave={false} texto="Respuesta para el agente (opcional)"
         boton={dialogo.aprobado ? 'Aprobar' : 'Rechazar'} onCerrar={() => setDialogo(null)}
-        onConfirmar={(respuesta) => hacer(`/pedidos/${dialogo.p.id}`, { aprobado: dialogo.aprobado, respuesta })}>
+        onConfirmar={(respuesta) => hacer(`/pedidos/${dialogo.p.id}`, { aprobado: dialogo.aprobado, respuesta }, dialogo.aprobado ? 'Permiso aprobado' : 'Permiso rechazado')}>
         <p className="texto">{dialogo.p.texto}</p></Confirmar>}
       {dialogo?.x && <Confirmar titulo="Aprobar el cambio" boton="Aprobar" onCerrar={() => setDialogo(null)}
-        onConfirmar={(clave) => hacer(`/cambios/${dialogo.x.id}`, { aprobar: true, clave })}>
+        onConfirmar={(clave) => hacer(`/cambios/${dialogo.x.id}`, { aprobar: true, clave }, 'Cambio aprobado')}>
         <p>{dialogo.x.razones.join(' ')}</p></Confirmar>}
-    </section>
+    </Bloque>
   )
 }
 
@@ -184,18 +197,16 @@ function PorCalificar({ lista, recargar }) {
   const { error, correr, ocupado } = useAccion()
   const mandar = (ruta, cuerpo) => correr(async () => { await api('POST', ruta, cuerpo); await recargar() })
   return (
-    <section>
-      <div className="fila"><h2>¿Te sirvió?</h2>
-        {lista.length > 1 && <button className="enlace neutro" disabled={ocupado} onClick={() => mandar('/calificar/saltar')}>Saltar todas</button>}</div>
+    <Bloque className="en-sirvio" titulo="¿Te sirvió?" lado={lista.length > 1 && <button className="enlace" disabled={ocupado} onClick={() => mandar('/calificar/saltar')}>Saltar todas</button>}>
       <p className="tenue">Así aprende qué te conviene. Si no contestas, se quitan solas a los 3 días y no cuentan.</p>
       <Error_ texto={error} />
-      <ul className="lista">{lista.slice(0, 3).map((c) => (
-        <li key={c.id} className="tarjeta">
+      <ul className="renglones">{lista.slice(0, 3).map((c) => (
+        <li key={c.id} className="renglon"><div className="cuerpo">
           <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo)}</a>
           <Sirvio disabled={ocupado} onElegir={(sirvio) => mandar(`/corridas/${c.id}/calificar`, { sirvio })}>
-            <button className="suave" disabled={ocupado} onClick={() => mandar(`/corridas/${c.id}/calificar`, { sirvio: 'saltar' })}>Saltar</button></Sirvio>
-        </li>))}</ul>
+            <button className="chico callado" disabled={ocupado} onClick={() => mandar(`/corridas/${c.id}/calificar`, { sirvio: 'saltar' })}>Saltar</button></Sirvio>
+        </div></li>))}</ul>
       {lista.length > 3 && <p className="tenue">Y {lista.length - 3} más.</p>}
-    </section>
+    </Bloque>
   )
 }

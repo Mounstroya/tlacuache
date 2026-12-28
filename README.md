@@ -19,7 +19,7 @@
 Tlacuache pone a trabajar la parte de tu suscripción de Claude Code que no ibas a usar. Tú pones el objetivo y la reserva, apruebas la corrida y revisas los borradores.
 
 <p align="center">
-  <img src="docs/panel.png" alt="Panel de Tlacuache al preparar una corrida" width="85%">
+  <img src="docs/panel.png" alt="Panel de Tlacuache con una ronda en marcha y el uso del plan" width="85%">
 </p>
 
 ## Para quién es

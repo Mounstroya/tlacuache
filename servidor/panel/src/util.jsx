@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Icono from './Iconos.jsx'
 
 let zona = 'America/Mexico_City'
 export const ponerZona = (z) => { zona = z }
@@ -20,6 +21,63 @@ export function duracion(s) {
 
 export const numero = (n) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n ?? 0)
 
+export const plural = (n, una, varias) => `${numero(n)} ${n === 1 ? una : varias}`
+export const recortar = (t, n = 90) => t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t
+export const hace = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 60 ? 'ahora' : d < 86400 ? `hace ${d < 3600 ? duracion(d) : `${Math.floor(d / 3600)} h`}` : dia(s) }
+
+/* Agentes: cada uno con su color e inicial, iguales en todas las pantallas. */
+const nombres = {}
+export const ponerNombres = (lista) => lista.forEach((a) => { nombres[a.id] = a.nombre })
+export const nombreAgente = (id) => nombres[id] || (/^[a-z0-9_]+$/.test(id || '') ? (id[0].toUpperCase() + id.slice(1)).replaceAll('_', ' ') : id)
+export const idAgente = (nombre) => Object.keys(nombres).find((id) => nombres[id] === nombre) || nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '_')
+const COLORES = ['azul', 'verdemar', 'lila', 'ocre', 'rojizo', 'verde', 'pizarra', 'rosa']
+const FIJOS = {
+  revisor: 'azul', programador: 'verdemar', producto: 'lila', vendedor: 'ocre', marketing: 'rojizo', videos: 'verde',
+  directora: 'verdemar', prospectos: 'azul', mensajes: 'ocre', creativo: 'lila', buscador: 'verde', numeros: 'rojizo', cliente_dificil: 'pizarra',
+}
+const INICIALES = { producto: 'Pr', videos: 'Vi', cliente_dificil: 'Cd' }
+export const colorAgente = (id = '') => `q-${FIJOS[id] || COLORES[[...id].reduce((s, l) => s + l.charCodeAt(0), 0) % COLORES.length]}`
+export const Cara = ({ id }) => <span className={`cara ${colorAgente(id)}`} aria-hidden="true">{INICIALES[id] || nombreAgente(id)?.slice(0, 1).toUpperCase()}</span>
+export const Agente = ({ id }) => <span className="agente"><Cara id={id} />{nombreAgente(id)}</span>
+
+/** Encabezado de cada pantalla: de dónde viene, título y su acción principal. */
+export const Cabeza = ({ volver, sobre, titulo, children, accion }) => (
+  <div className="cabeza-pagina">
+    <div>
+      {volver && <a className="enlace" href={volver[0]}><Icono n="atras" t={16} />{volver[1]}</a>}
+      {sobre && <p className="sobre">{sobre}</p>}
+      <h1>{titulo}</h1>
+    </div>
+    {accion}
+    {children && <div className="sub">{children}</div>}
+  </div>
+)
+
+export const Bloque = ({ titulo, icono, lado, className = '', children }) => (
+  <section className={`tarjeta ${className}`}>
+    <div className="cabeza-tarjeta"><h2>{icono && <Icono n={icono} />}{titulo}</h2>{lado}</div>
+    {children}
+  </section>
+)
+
+export const Dato = ({ nombre, valor, children }) => <div className="dato"><dt>{nombre}</dt><dd><strong>{valor}</strong>{children && <small>{children}</small>}</dd></div>
+
+/** Encendido o apagado, con su explicación. Todo el renglón es el botón. */
+export const Interruptor = ({ nombre, valor, disabled, onCambio, children }) => (
+  <button type="button" role="switch" aria-checked={valor} className="interruptor" disabled={disabled} onClick={() => onCambio(!valor)}>
+    <span className="cuerpo"><b>{nombre}</b>{children && <span className="tenue">{children}</span>}</span><i aria-hidden="true" /></button>
+)
+
+/** Mensaje breve que se va solo, para confirmar algo que ya se hizo. */
+let decir = () => {}
+export const avisar = (texto) => decir(texto)
+export function Recado() {
+  const [t, setT] = useState(null)
+  useEffect(() => { decir = (texto) => setT({ texto }); return () => { decir = () => {} } }, [])
+  useEffect(() => { if (!t) return undefined; const x = setTimeout(() => setT(null), 3200); return () => clearTimeout(x) }, [t])
+  return <div className="recado" role="status">{t && <span>{t.texto}</span>}</div>
+}
+
 const ESTADOS = {
   borrador: 'Borrador', propuesta: 'Por aprobar', aprobada: 'Aprobada', en_fila: 'En la fila', corriendo: 'Corriendo', pausada: 'Pausada',
   detenida: 'Detenida', terminada: 'Terminada', fallida: 'Falló', pendiente: 'Pendiente', cancelada: 'Cancelada',
@@ -29,14 +87,16 @@ export const Estado = ({ de, rechazada }) =>
 
 export const Aviso = ({ tipo = 'info', titulo, children, accion }) => (
   <div className={`aviso a-${tipo}`} role={tipo === 'error' ? 'alert' : 'status'}>
-    <div><strong>{titulo}</strong>{children && <p>{children}</p>}</div>
+    <Icono n={tipo === 'stop' ? 'stop' : tipo === 'info' ? 'idea' : 'problema'} />
+    <div><strong>{titulo}</strong>{children && <div>{children}</div>}</div>
     {accion}
   </div>
 )
 
-export const Vacio = ({ titulo, children, accion }) => (
-  <div className="vacio"><strong>{titulo}</strong><p>{children}</p>{accion}</div>
+export const Vacio = ({ titulo, children, accion, icono = 'bandeja' }) => (
+  <div className="vacio"><span className="cuadro-icono"><Icono n={icono} /></span><strong>{titulo}</strong><p>{children}</p>{accion}</div>
 )
+export const Cargando = () => <p className="cargando" role="status">Cargando…</p>
 
 /** Ejecuta una acción, bloquea el botón mientras tanto y muestra el error debajo. */
 export function useAccion() {
@@ -56,25 +116,28 @@ export function Confirmar({ titulo, children, boton, clave = true, peligro, text
   const ref = useRef(null)
   const [valor, setValor] = useState('')
   const { ocupado, error, correr } = useAccion()
-  useEffect(() => { ref.current.showModal() }, [])
+  useEffect(() => {
+    ref.current.showModal()
+    ref.current.querySelector(clave ? 'input[type=password]' : 'h2').focus()
+  }, [])
   const enviar = (e) => {
     e.preventDefault()
     correr(async () => { await onConfirmar(valor); onCerrar() })
   }
   return (
-    <dialog ref={ref} onCancel={onCerrar} aria-labelledby="titulo-dialogo">
+    <dialog ref={ref} className={peligro ? 'de-peligro' : undefined} onCancel={onCerrar} aria-labelledby="titulo-dialogo">
       <form onSubmit={enviar}>
-        <h2 id="titulo-dialogo">{titulo}</h2>
+        <h2 id="titulo-dialogo" tabIndex="-1">{titulo}</h2>
         {children}
         {clave && <label>Tu contraseña
-          <input type="password" autoComplete="current-password" required autoFocus value={valor} onChange={(e) => setValor(e.target.value)} />
+          <input type="password" autoComplete="current-password" required value={valor} onChange={(e) => setValor(e.target.value)} />
         </label>}
         {texto && <label>{texto}
           <textarea rows="3" maxLength="500" value={valor} onChange={(e) => setValor(e.target.value)} />
         </label>}
         <Error_ texto={error} />
         <div className="fila fin">
-          <button type="button" className="suave" onClick={onCerrar}>Cancelar</button>
+          <button type="button" onClick={onCerrar}>Cancelar</button>
           <button className={peligro ? 'peligro' : 'principal'} disabled={ocupado}>{ocupado ? 'Espera…' : boton}</button>
         </div>
       </form>
@@ -89,7 +152,7 @@ export function Sirvio({ valor, onElegir, disabled, children }) {
   return (
     <div className="sirvio" role="group" aria-label="¿Te sirvió?">
       {RESPUESTAS.map(([id, nombre]) => <button key={id} type="button" disabled={disabled} aria-pressed={valor === id}
-        className={valor === id ? 'principal' : ''} onClick={() => onElegir(id)}>{nombre}</button>)}
+        className={valor === id ? 'principal chico' : 'chico'} onClick={() => onElegir(id)}>{nombre}</button>)}
       {children}
     </div>
   )
