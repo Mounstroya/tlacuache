@@ -808,6 +808,12 @@ class Instalacion(unittest.TestCase):
         self.assertEqual(ejemplo["servidor_url"], "http://127.0.0.1:" + puerto)
         self.assertEqual(ejemplo["repos"], {})      # uno inventado hace que «revisar» marque FALTA
 
+    def test_la_unidad_no_estorba_a_bwrap(self):
+        unidad = (RAIZ / "instalacion" / "agentes-vigilante.service").read_text(encoding="utf-8")
+        puestas = {l.split("=")[0] for l in unidad.splitlines() if "=" in l and not l.startswith("#")}
+        self.assertFalse(puestas & {"RestrictSUIDSGID", "RestrictNamespaces", "ProtectKernelTunables", "ProtectKernelLogs", "ProtectProc"})
+        self.assertLessEqual({"NoNewPrivileges", "CapabilityBoundingSet", "ProtectSystem", "ProtectHome", "IPAddressDeny"}, puestas)
+
     def test_aviso_de_apparmor(self):
         with base.tempfile.TemporaryDirectory() as d:
             for texto, limita in (("1\n", True), ("0\n", False)):

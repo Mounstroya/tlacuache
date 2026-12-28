@@ -38,7 +38,6 @@ ProtectSystem=strict
 ProtectHome=tmpfs
 ReadWritePaths=/var/lib/agentes
 InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd
-RestrictSUIDSGID=yes
 # Segunda capa de red (la primera es red.py): metadatos de la nube y redes privadas. Si el servidor
 # de agentes está en una de estas redes, agregar su dirección con IPAddressAllow=. Con Docker en el mismo
 # equipo es la SUBRED del contenedor: el puerto publicado se traduce a su IP interna antes de este filtro.
@@ -46,7 +45,8 @@ RestrictSUIDSGID=yes
 IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10
 LockPersonality=yes
 # No agregar RestrictNamespaces, ProtectKernelTunables, ProtectKernelLogs ni ProtectProc:
-# impiden que bwrap monte su propio /proc.
+# impiden que bwrap monte su propio /proc. Tampoco RestrictSUIDSGID: bloquea openat2(), que las versiones
+# recientes de bwrap necesitan («Can't open source /usr: Function not implemented»).
 
 # Repos: se monta SOLO la carpeta .git, de solo lectura. Va en un drop-in, uno por repo:
 #   systemctl edit agentes-vigilante
