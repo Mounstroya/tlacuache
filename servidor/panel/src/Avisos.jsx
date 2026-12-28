@@ -83,7 +83,7 @@ function Manana({ m, onListo }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); correr(async () => { await api('POST', '/avisos/manana', d); await onListo() }) }}>
       <label className="casilla"><input type="checkbox" checked={d.activo} onChange={(e) => setD({ ...d, activo: e.target.checked })} />
-        <span>Resumen de la mañana<span className="tenue">Desde las 22:00 guarda lo que puede esperar y te lo cuenta en un solo aviso. Lo urgente sí llega de noche. Si no hubo nada, no avisa.</span></span></label>
+        <span>Resumen de la mañana<span className="tenue">Desde las 22:00 guarda las corridas que terminan y el uso que te sobra, y te lo cuenta en un solo aviso. Lo que espera tu aprobación y lo que falla sí llega de noche. Si no hubo nada, no avisa.</span></span></label>
       {d.activo && <label>A qué hora<input type="time" min="04:00" max="12:00" required value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} /></label>}
       <Error_ texto={error} />
       {(d.activo !== m.activo || d.hora !== m.hora) && <div className="fila"><button disabled={ocupado}>Guardar resumen</button></div>}

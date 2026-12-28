@@ -5,6 +5,7 @@ import Inicio from './Inicio.jsx'
 import Nueva from './Nueva.jsx'
 import { Detalle, Historial } from './Corridas.jsx'
 import Bandeja from './Bandeja.jsx'
+import Espacios from './Espacios.jsx'
 import Uso from './Uso.jsx'
 import Ajustes from './Ajustes.jsx'
 
@@ -75,9 +76,9 @@ function Panel({ onSalir }) {
   }, [cargar])
 
   const parado = r?.paro.activo
-  const pestana = ['nueva', 'bandeja', 'uso', 'historial', 'corrida', 'ajustes'].includes(ruta[0]) ? ruta[0] : 'inicio'
+  const pestana = ['nueva', 'espacios', 'bandeja', 'uso', 'historial', 'corrida', 'ajustes'].includes(ruta[0]) ? ruta[0] : 'inicio'
   const pendientes = r ? r.propuestas.length + r.pedidos.length + r.cambios.length : 0
-  const enlaces = [['inicio', 'Inicio', ''], ['bandeja', 'Bandeja', 'bandeja'], ['uso', 'Uso', 'uso'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
+  const enlaces = [['inicio', 'Inicio', ''], ['espacios', 'Espacios', 'espacios'], ['bandeja', 'Bandeja', 'bandeja'], ['uso', 'Uso', 'uso'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
 
   return (
     <div className="marco">
@@ -91,6 +92,7 @@ function Panel({ onSalir }) {
             </a>
           ))}
         </nav>
+        {r?.modo === 'automatico' && <a className="automatico" href="#/ajustes" title="Lo que se propone empieza solo">Automático</a>}
         <button className="stop" disabled={stop.ocupado || parado}
           onClick={() => stop.correr(async () => { await api('POST', '/stop'); await cargar() })}>
           {parado ? 'STOP puesto' : stop.ocupado ? 'Parando…' : 'STOP'}
@@ -103,8 +105,9 @@ function Panel({ onSalir }) {
           {r.paro.motivo || 'Lo que corría se está cerrando y se podrá reanudar.'}</Aviso>}
         {r && pestana === 'inicio' && <Inicio r={r} recargar={cargar} />}
         {r && pestana === 'bandeja' && <Bandeja r={r} recargar={cargar} />}
+        {pestana === 'espacios' && <Espacios ruta={ruta[1]} r={r} recargar={cargar} />}
         {pestana === 'uso' && <Uso />}
-        {pestana === 'nueva' && <Nueva recargar={cargar} />}
+        {pestana === 'nueva' && <Nueva recargar={cargar} automatico={r?.modo === 'automatico'} />}
         {pestana === 'historial' && <Historial />}
         {pestana === 'corrida' && <Detalle id={ruta[1]} key={ruta[1]} recargar={cargar} parado={parado} r={r} />}
         {r && pestana === 'ajustes' && <Ajustes r={r} recargar={cargar} onSalir={onSalir} />}
@@ -112,7 +115,7 @@ function Panel({ onSalir }) {
       </main>
       {quitando && <Confirmar titulo="Quitar el STOP" boton="Quitar STOP" onCerrar={() => setQuitando(false)}
         onConfirmar={async (clave) => { await api('POST', '/stop/quitar', { clave }); await cargar() }}>
-        <p>Quitar el STOP no reanuda nada. Después eliges qué corrida continúa.</p></Confirmar>}
+        <p>Quitar el STOP no reanuda nada. Después eliges qué corrida continúa.{r?.modo === 'automatico' && ' El modo Automático sigue encendido: lo que esté por aprobar empezará solo.'}</p></Confirmar>}
     </div>
   )
 }

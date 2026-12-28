@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import acciones, avisos, cambios, hallazgos, negocio as n, reporte, seguridad as seg
+from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, reporte, seguridad as seg
 
 COOKIE = "sesion_agentes"
 
@@ -104,6 +104,25 @@ class Resolucion(Clave):
     aprobar: bool
 
 
+class Espacio(BaseModel):
+    nombre: str | None = None
+    objetivo: str | None = None
+    contexto: str | None = None
+    repo: str | None = None
+    coordinador: str | None = None
+    equipo: list[str] | None = None
+    critico: str | None = None
+    limites: dict[str, int] | None = None
+
+
+class Encender(Clave):
+    version: str = Field(max_length=100)
+
+
+class Mensaje(BaseModel):
+    texto: str
+
+
 class Suscripcion(BaseModel):
     endpoint: str = Field(max_length=1000)
     p256dh: str = Field(max_length=200)
@@ -190,14 +209,18 @@ def corrida(cid: int, request: Request):
 def crear(datos: Corrida, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
-        return _detalle(con, n.crear_corrida(con, s.cfg, datos.model_dump(exclude_unset=True), "panel"))
+        cid = n.crear_corrida(con, s.cfg, datos.model_dump(exclude_unset=True), "panel")
+        n.aprobar_solas(con)
+        return _detalle(con, cid)
 
 
 @rutas.post("/corridas/{cid}/repetir", status_code=201)
 def repetir(cid: int, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
-        return _detalle(con, n.repetir_corrida(con, s.cfg, cid, "panel"))
+        nueva = n.repetir_corrida(con, s.cfg, cid, "panel")
+        n.aprobar_solas(con)
+        return _detalle(con, nueva)
 
 
 @rutas.post("/corridas/{cid}/aprobar")
@@ -264,9 +287,9 @@ def graficas(request: Request):
 
 
 @rutas.get("/bandeja")
-def bandeja(request: Request, estado: str = "nuevo", limite: int = 50, antes_de: int | None = None):
+def bandeja(request: Request, estado: str = "nuevo", limite: int = 50, antes_de: int | None = None, espacio: int | None = None):
     with request.app.state.base.leer() as con:
-        return hallazgos.listar(con, estado, limite=limite, antes_de=antes_de)
+        return hallazgos.listar(con, estado, limite=limite, antes_de=antes_de, espacio=espacio)
 
 
 @rutas.post("/bandeja/{hid}")
@@ -293,7 +316,9 @@ def entender(datos: Pedir, request: Request):
 def pedir(datos: Pedir, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
-        return {"corrida_id": acciones.pedir(con, s.cfg, datos.texto, datos.tipo, datos.repo)}
+        cid = acciones.pedir(con, s.cfg, datos.texto, datos.tipo, datos.repo)
+        n.aprobar_solas(con)
+        return {"corrida_id": cid}
 
 
 @rutas.get("/repeticiones")
@@ -307,6 +332,71 @@ def repeticion(cid: int, datos: Repeticion, request: Request):
     with request.app.state.base.escribir() as con:
         acciones.guardar_repeticion(con, cid, datos.dias, datos.hora)
         return _detalle(con, cid)
+
+
+@rutas.get("/espacios")
+def ver_espacios(request: Request):
+    s = request.app.state
+    with s.base.leer() as con:
+        return {"espacios": espacios.listar(con, s.cfg), "iniciales": espacios.iniciales(con), "permitido": espacios._permitido(con)}
+
+
+def _espacio(s, con, eid):
+    return espacios.ver(con, s.cfg, espacios.fila(con, eid), True)
+
+
+@rutas.get("/espacios/{eid}")
+def ver_espacio(eid: int, request: Request):
+    s = request.app.state
+    with s.base.leer() as con:
+        return _espacio(s, con, eid)
+
+
+@rutas.get("/espacios/{eid}/mensajes")
+def ver_mensajes(eid: int, request: Request, antes_de: int | None = None):
+    with request.app.state.base.leer() as con:
+        return espacios.conversacion(con, eid, antes_de)
+
+
+@rutas.post("/espacios", status_code=201)
+def crear_espacio(datos: Espacio, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        return _espacio(s, con, espacios.guardar(con, espacios.validar(con, datos.model_dump(exclude_unset=True)), None, "panel"))
+
+
+@rutas.post("/espacios/{eid}")
+def cambiar_espacio(eid: int, datos: Espacio, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        antes = n.j(espacios.fila(con, eid)["config"])
+        espacios.guardar(con, espacios.validar(con, datos.model_dump(exclude_unset=True), antes), eid, "panel")
+        return _espacio(s, con, eid)
+
+
+@rutas.post("/espacios/{eid}/encender")
+def encender_espacio(eid: int, datos: Encender, request: Request):
+    """Es la aprobación de la persona para las rondas de este espacio: siempre pide la contraseña."""
+    confirmar_clave(request, datos.clave)
+    s = request.app.state
+    with s.base.escribir() as con:
+        espacios.encender(con, eid, datos.version)
+        return _espacio(s, con, eid)
+
+
+@rutas.post("/espacios/{eid}/apagar")
+def apagar_espacio(eid: int, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        espacios.apagar(con, eid, "panel")
+        return _espacio(s, con, eid)
+
+
+@rutas.post("/espacios/{eid}/mensajes", status_code=201)
+def escribir_mensaje(eid: int, datos: Mensaje, request: Request):
+    with request.app.state.base.escribir() as con:
+        espacios.escribir(con, eid, datos.texto)
+        return espacios.conversacion(con, eid)
 
 
 @rutas.post("/avisos/manana")

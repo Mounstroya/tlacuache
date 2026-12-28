@@ -91,7 +91,7 @@ def armar(con, tarea, perfil, fecha, commit=None):
         else ("NOT EXISTS(SELECT 1 FROM tareas t WHERE t.corrida_id=c.id AND t.repo IS NOT NULL) AND c.perfil=?", perfil)
 
     def ultimas(cuales):
-        return con.execute(f"SELECT * FROM corridas c WHERE {cuales} AND c.id<>? AND {mismo} "
+        return con.execute(f"SELECT * FROM corridas c WHERE {cuales} AND c.espacio_id IS NULL AND c.id<>? AND {mismo} "
                            "ORDER BY COALESCE(c.terminada, c.creada) DESC, c.id DESC LIMIT ?",
                            (tarea["corrida_id"], valor, CORRIDAS)).fetchall()
 

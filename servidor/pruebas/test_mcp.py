@@ -5,7 +5,7 @@ from .conftest import ADM, CLAVE, TOPES, VIG
 
 DE_AGENTE = {"ver_mi_tarea", "reportar_avance", "entregar", "dejar_nota", "leer_notas", "pedir_aprobacion"}
 DE_ADMIN = {"estado", "catalogo", "proponer_corrida", "repetir_corrida", "previsualizar", "aplicar", "resultados",
-            "historial", "calificar", "bandeja", "marcar_programada", "detener"}
+            "historial", "calificar", "bandeja", "marcar_programada", "detener", "ver_espacios", "apagar_espacio"}
 
 
 def lista(m, ruta, token):

@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import hallazgos, historial_uso, memoria
+from . import espacios, hallazgos, historial_uso, memoria
 from .db import ahora, ajuste, guardar_ajuste, registrar
 from .seguridad import huella
 
@@ -26,7 +26,8 @@ MAX_TEXTO = 20_000
 MAX_RESULTADO = 200_000
 SIN_LECTURA = 300
 MAX_TAREAS = 30
-REVISOR = "revisor"       # si no se le indica un orden, espera a las tareas de los demás
+REVISOR = "revisor"
+CRITICOS = (REVISOR, "cliente_dificil")   # si no se les indica un orden, esperan a las tareas de los demás
 SIN_ENTREGAS = "Ninguna de las tareas que esperaba terminó bien. Se canceló sin gastar."
 CERRADAS = ("terminada", "fallida", "cancelada")
 PERDIDA = "El vigilante dejó de reportarla"
@@ -186,7 +187,10 @@ def no_aceptado(con, nombre, modelo, herramientas, repo):
 
 def motivo_de_espera(con, cfg, cid, conf):
     """Lo que impide entregar algo ahora: el uso, el horario o que el equipo ya no acepte lo que sigue."""
-    m = motivo_para_no_iniciar(con, cfg, conf)
+    m = espacios.motivo_ronda(con, conf) if conf.get("espacio") else None
+    if conf["modo"] == "automatico" and not automatico_permitido(con):
+        m = "Se aprobó sola y los topes del equipo ya no lo permiten (automatico_permitido)."
+    m = m or motivo_para_no_iniciar(con, cfg, conf)
     t = None if m else elegir_tarea(con, cid, conf)
     return m or (t and no_aceptado(con, t["titulo"], t["modelo"], j(t["herramientas"]), t["repo"]))
 
@@ -300,7 +304,7 @@ def dependencias(tareas):
     """{id: ids que deben cerrar antes}. El orden por defecto se calcula aquí para que siga a las tareas que se
     agreguen o quiten antes de aprobar."""
     return {t["id"]: set(j(t["despues_de"])) if t["despues_de"] is not None
-            else {o["id"] for o in tareas if o["agente"] != REVISOR} if t["agente"] == REVISOR else set() for t in tareas}
+            else {o["id"] for o in tareas if o["agente"] not in CRITICOS} if t["agente"] in CRITICOS else set() for t in tareas}
 
 
 def _tareas(con, cid):
@@ -380,6 +384,8 @@ def quitar_tarea(con, cid, tid, actor):
 
 def repetir_corrida(con, cfg, cid, origen):
     c = fila_corrida(con, cid)
+    if c["espacio_id"]:
+        raise ErrorNegocio("Es una ronda de un espacio: ahí mismo sigue sola. No se repite por separado.")
     conf, lim = j(c["config"]), ajuste(con, "limites")
     # Los límites generales pueden haber bajado desde entonces.
     topes = conf.pop("topes")
@@ -426,12 +432,55 @@ def _exigir_sin_paro(con):
         raise ErrorNegocio("El STOP está puesto. Quítalo antes de continuar.")
 
 
+def _aprobada_por(con, cid, quien):
+    """El modo dice quién la aprobó: el vigilante solo acepta «automatico» si sus topes lo permiten."""
+    conf = j(fila_corrida(con, cid)["config"])
+    if quien == "automatico" or conf["modo"] == "automatico":
+        con.execute("UPDATE corridas SET config=? WHERE id=?", (_d({**conf, "modo": quien}), cid))
+
+
+def automatico_permitido(con):
+    return bool((vigilante(con).get("topes") or {}).get("automatico_permitido"))
+
+
+def poner_modo(con, modo, tambien_las_que_esperan=False):
+    """Encender Automático es la aprobación de la persona para lo que se proponga desde ese momento. Apagarlo regresa a «por
+    aprobar» lo que se aprobó solo y no ha empezado."""
+    antes = ajuste(con, "modo")
+    guardar_ajuste(con, "modo", modo)
+    if modo == "automatico":
+        if antes != modo or tambien_las_que_esperan:
+            ultima = con.execute("SELECT COALESCE(MAX(id),0) FROM corridas").fetchone()[0]
+            guardar_ajuste(con, "automatico", {"desde": 0 if tambien_las_que_esperan else ultima})
+        aprobar_solas(con)
+        return
+    guardar_ajuste(con, "automatico", None)
+    for c in con.execute("SELECT * FROM corridas WHERE estado='aprobada' AND iniciada IS NULL AND espacio_id IS NULL").fetchall():
+        if j(c["config"])["modo"] == "automatico":
+            con.execute("UPDATE corridas SET estado='propuesta', aprobada=NULL, activada=NULL, motivo='' WHERE id=?", (c["id"],))
+            registrar(con, "panel", "corrida_por_aprobar", "Se apagó el modo Automático antes de que empezara.", c["id"])
+
+
+def aprobar_solas(con):
+    """Modo Automático: aprueba lo propuesto y lo forma en la fila. No quita topes, no reanuda lo detenido, no responde pedidos
+    ni toca espacios o borradores. Después de un bloqueo espera a que la persona lo revise."""
+    a = ajuste(con, "automatico")
+    if ajuste(con, "modo") != "automatico" or not a or paro(con)["activo"] or not automatico_permitido(con) \
+            or vigilante(con).get("estado") == "bloqueado":
+        return
+    for c in con.execute("SELECT id FROM corridas WHERE estado='propuesta' AND espacio_id IS NULL AND id>? ORDER BY id", (a["desde"],)).fetchall():
+        _aprobada_por(con, c["id"], "automatico")
+        con.execute("UPDATE corridas SET estado='aprobada', aprobada=?, activada=?, motivo='' WHERE id=?", (ahora(), _turno(con, c["id"]), c["id"]))
+        registrar(con, "sistema", "corrida_aprobada", "automática", c["id"])
+
+
 def aprobar_corrida(con, cid):
     """Solo la llama el panel, con la sesión de la persona."""
     c = fila_corrida(con, cid)
     if c["estado"] not in ("borrador", "propuesta"):
         raise ErrorNegocio(f"Una corrida {c['estado']} no se puede aprobar.")
     _exigir_sin_paro(con)
+    _aprobada_por(con, cid, "manual")
     con.execute("UPDATE corridas SET estado='aprobada', aprobada=?, activada=?, motivo='' WHERE id=?",
                 (ahora(), _turno(con, cid), cid))
     registrar(con, "panel", "corrida_aprobada", "", cid)
@@ -459,12 +508,16 @@ def reanudar_corrida(con, cid):
     c = fila_corrida(con, cid)
     if c["estado"] not in ("pausada", "detenida", "fallida") or not c["aprobada"]:
         raise ErrorNegocio("Esa corrida no se puede reanudar. Puedes repetirla.")
+    if c["espacio_id"] and (c["estado"] != "pausada" or espacios.fila(con, c["espacio_id"])["estado"] != "encendido"):
+        raise ErrorNegocio("Esta ronda ya se cerró. Enciende su espacio y empieza una nueva.")
     if con.execute("SELECT 1 FROM tareas WHERE corrida_id=? AND estado='corriendo'", (cid,)).fetchone():
         raise ErrorNegocio("El vigilante todavía está cerrando la tarea. Espera un minuto.")
     if not con.execute("SELECT 1 FROM tareas WHERE corrida_id=? AND estado IN ('pausada','pendiente')",
                        (cid,)).fetchone():
         raise ErrorNegocio("Ya no le quedan tareas. Puedes repetirla.")
     _exigir_sin_paro(con)
+    if not c["espacio_id"]:
+        _aprobada_por(con, cid, "manual")
     con.execute("UPDATE corridas SET estado='aprobada', aprobada=?, activada=?, motivo='', terminada=NULL WHERE id=?",
                 (ahora(), _turno(con, cid), cid))
     registrar(con, "panel", "corrida_reanudada", "", cid)
@@ -478,6 +531,7 @@ def detener_todo(con, actor, motivo=""):
         con.execute("UPDATE corridas SET estado='detenida', motivo=?, terminada=? WHERE id=?",
                     ("STOP" + (f": {motivo}" if motivo else ""), ahora(), c["id"]))
         registrar(con, actor, "corrida_detenida", motivo, c["id"])
+    espacios.parar_todos(con)
 
 
 def quitar_paro(con):
@@ -501,6 +555,8 @@ def _cerrar_si_acabo(con, cid, recalcular=False):
     final = "terminada" if "terminada" in estados else "fallida"
     con.execute("UPDATE corridas SET estado=?, terminada=?, motivo='' WHERE id=?", (final, ahora(), cid))
     registrar(con, "sistema", f"corrida_{final}", "", cid)
+    if c["espacio_id"] and final == "terminada":
+        espacios.al_cerrar_ronda(con, c)
     return True
 
 
@@ -542,6 +598,11 @@ def recibir_latido(con, cfg, datos):
             _soltar(con, t, PERDIDA)
 
     _avanzar_fila(con)
+    aprobar_solas(con)
+    if estado_v == "bloqueado":
+        espacios.al_bloquearse(con, datos.get("corrida_id"), motivo_v)
+    if datos.get("tarea_id") is None:
+        espacios.avanzar(con, cfg)
     activa = con.execute(f"SELECT * FROM corridas WHERE {ACTIVA}").fetchone()
     suya = bool(activa) and activa["id"] == datos.get("corrida_id")
     if estado_v == "bloqueado" and suya:
@@ -583,11 +644,16 @@ def recibir_latido(con, cfg, datos):
     return {"parar": parar, "motivo": motivo, "corrida": {"id": mostrar["id"], "estado": mostrar["estado"], "config": conf}}
 
 
+def _tarea(con, tid):
+    return con.execute("SELECT * FROM tareas WHERE id=?", (tid,)).fetchone()
+
+
 def _soltar(con, t, motivo):
     estado = "fallida" if t["entregas"] >= MAX_ENTREGAS else "pausada"
     con.execute("UPDATE tareas SET estado=?, token_hash=NULL, error=? WHERE id=?", (estado, motivo, t["id"]))
     registrar(con, "sistema", f"tarea_{estado}", motivo, t["corrida_id"], t["id"])
     if estado == "fallida":
+        espacios.al_cerrar_tarea(con, _tarea(con, t["id"]))
         _cerrar_si_acabo(con, t["corrida_id"])
 
 
@@ -603,6 +669,8 @@ def elegir_tarea(con, cid, conf):
     lista = [t for t in tareas if t["estado"] == "pendiente" and not espera[t["id"]]]
     if not lista:
         return None
+    if conf.get("espacio"):
+        return lista[0]  # en una ronda manda el orden que puso quien coordina, no el reparto
     gastado = {}
     for t in tareas:
         gastado[t["agente"]] = gastado.get(t["agente"], 0) + t["tokens"]
@@ -631,14 +699,15 @@ def siguiente_tarea(con, cfg, cid, commits=None):
     token, ts = secrets.token_urlsafe(36), ahora()
     # Trae textos de otros agentes: si se pidió que no se comuniquen, tampoco va.
     sabe = memoria.armar(con, t, c["perfil"], lambda m: f"{datetime.fromtimestamp(m, ZoneInfo(cfg.zona_horaria)):%Y-%m-%d}",
-                         (commits or {}).get(t["repo"])) if conf["comunicacion"] else ""
+                         (commits or {}).get(t["repo"])) if conf["comunicacion"] and not c["espacio_id"] else ""  # un espacio tiene la suya
     con.execute("UPDATE tareas SET estado='corriendo', token_hash=?, token_caduca=?, iniciada=?, "
                 "entregas=entregas+1, error=NULL, uso_antes=NULL, previo=?, memoria=? WHERE id=?",
                 (huella(token), ts + minutos * 60 + 600, ts,
                  _d({k: t[k] for k in ("tokens", "turnos", "minutos", "consumo_semanal")}), sabe or None, t["id"]))
     con.execute("UPDATE corridas SET estado='corriendo', iniciada=COALESCE(iniciada,?), motivo='' WHERE id=?", (ts, cid))
     registrar(con, "vigilante", "tarea_entregada", t["titulo"], cid, t["id"])
-    return {"id": t["id"], "agente": t["agente"], "titulo": t["titulo"],
+    return {**({"espacio": c["espacio_id"], "previas_espacio": [p["id"] for p in espacios.previas(con, t, c)]} if c["espacio_id"] else {}),
+            "id": t["id"], "agente": t["agente"], "titulo": t["titulo"],
             "instrucciones": _instrucciones(con, t, conf), "modelo": t["modelo"],
             "herramientas": j(t["herramientas"]), "repo": t["repo"], "max_turnos": turnos,
             "max_minutos": minutos, "sesion_id": t["sesion_id"], "token_agente": token,
@@ -653,6 +722,8 @@ def _previas(con, t, conf):
 
 
 def _instrucciones(con, t, conf):
+    if conf.get("espacio"):
+        return "\n\n".join(espacios.instrucciones(con, t, conf, _previas(con, t, conf)) + _para_seguir(con, t))
     partes = [REGLAS, "TU ROL\n" + t["rol"], "OBJETIVO DE LA CORRIDA\n" + conf["objetivo"]]
     if t["encargo"]:
         partes.append("LO QUE TE TOCA\n" + t["encargo"])
@@ -669,6 +740,11 @@ def _instrucciones(con, t, conf):
             partes.append("ESTAS TAREAS NO TERMINARON BIEN\n" + "\n".join(f"- {x}" for x in mal)
                           + "\nTrabaja con lo que haya y di qué no pudiste ver.")
         partes.append("Puedes leer y dejar notas breves para los demás con leer_notas y dejar_nota.")
+    return "\n\n".join(partes + _para_seguir(con, t))
+
+
+def _para_seguir(con, t):
+    partes = []
     respuestas = con.execute("SELECT texto, estado, respuesta FROM pedidos WHERE tarea_id=? AND estado<>'pendiente'",
                              (t["id"],)).fetchall()
     if respuestas:
@@ -676,7 +752,7 @@ def _instrucciones(con, t, conf):
             f"- {r['texto'][:500]} → {r['estado']}. {r['respuesta']}" for r in respuestas))
     if t["sesion_id"]:
         partes.append("Esta tarea se había pausado. Continúa donde te quedaste.")
-    return "\n\n".join(partes)
+    return partes
 
 
 def recibir_evento(con, tid, e):
@@ -752,7 +828,9 @@ def _aplicar_evento(con, tid, e):
             con.execute("UPDATE tareas SET estado='pendiente', error=NULL, terminada=NULL WHERE corrida_id=? "
                         "AND estado='cancelada' AND error=?", (t["corrida_id"], SIN_ENTREGAS))
         if nuevo == "terminada":
-            hallazgos.guardar(con, con.execute("SELECT * FROM tareas WHERE id=?", (tid,)).fetchone())
+            hallazgos.guardar(con, _tarea(con, tid))
+            espacios.repartir(con, _tarea(con, tid))
+        espacios.al_cerrar_tarea(con, _tarea(con, tid))
         _cerrar_si_acabo(con, t["corrida_id"], recalcular=rescatada)
     elif nuevo == "pausada" and fila_corrida(con, t["corrida_id"])["estado"] in VIVAS:
         # La corrida sigue activa: la tarea vuelve a salir primero en cuanto el uso y el horario lo permitan.
@@ -770,25 +848,36 @@ def tarea_de_token(con, token):
                        (huella(token), ahora())).fetchone()
 
 
-def dejar_nota(con, t, texto):
+def dejar_nota(con, t, texto, para=None):
+    """`para` es el id de un agente; sin él, la nota es para todos."""
     conf = j(fila_corrida(con, t["corrida_id"])["config"])
     if not conf["comunicacion"]:
         raise ErrorNegocio("En esta corrida los agentes no se comunican.", 403)
     texto = _texto(texto, "el texto de la nota", 2000)
-    usadas = con.execute("SELECT COUNT(*) FROM notas WHERE corrida_id=?", (t["corrida_id"],)).fetchone()[0]
+    para = None if para in (None, "", "todos") else para
+    usadas = con.execute("SELECT COUNT(*) FROM mensajes WHERE corrida_id=? AND tipo='nota'" if conf.get("espacio") else
+                         "SELECT COUNT(*) FROM notas WHERE corrida_id=?", (t["corrida_id"],)).fetchone()[0]
     tope = min(conf["tope_notas"], ajuste(con, "limites")["tope_notas"])
     if usadas >= tope:
         raise ErrorNegocio(f"Se llegó al tope de {tope} notas de la corrida.", 429)
-    con.execute("INSERT INTO notas(corrida_id,tarea_id,agente,texto,creada) VALUES(?,?,?,?,?)",
-                (t["corrida_id"], t["id"], t["agente"], texto, ahora()))
+    if conf.get("espacio"):
+        espacios.nota(con, t, conf, texto, para)
+        return tope - usadas - 1
+    if para and para not in {a["agente"] for a in conf["agentes"]}:
+        raise ErrorNegocio(f"«para» es uno de estos: {', '.join(a['agente'] for a in conf['agentes'])}. Sin él, va para todos.", 422)
+    con.execute("INSERT INTO notas(corrida_id,tarea_id,agente,texto,creada,para) VALUES(?,?,?,?,?,?)",
+                (t["corrida_id"], t["id"], t["agente"], texto, ahora(), para))
     return tope - usadas - 1
 
 
 def leer_notas(con, t):
-    if not j(fila_corrida(con, t["corrida_id"])["config"])["comunicacion"]:
+    conf = j(fila_corrida(con, t["corrida_id"])["config"])
+    if not conf["comunicacion"]:
         raise ErrorNegocio("En esta corrida los agentes no se comunican.", 403)
+    if conf.get("espacio"):
+        return espacios.leer_notas(con, t, conf)
     return [dict(n) for n in con.execute(
-        "SELECT agente, texto, creada FROM notas WHERE corrida_id=? ORDER BY id", (t["corrida_id"],))]
+        "SELECT agente, para, texto, creada FROM notas WHERE corrida_id=? ORDER BY id", (t["corrida_id"],))]
 
 
 def pedir_aprobacion(con, t, texto):
@@ -808,7 +897,7 @@ def reportar_avance(con, t, texto):
     registrar(con, "agente", "avance", texto, t["corrida_id"], t["id"])
 
 
-def entregar(con, t, resultado, rama, archivos, lista=None):
+def entregar(con, t, resultado, rama, archivos, lista=None, encargos=None, tablero=None):
     resultado = _texto(resultado, "el resultado", MAX_RESULTADO)
     if not all(ruta_relativa(str(a)) for a in archivos or []):
         raise ErrorNegocio("Los archivos van con ruta relativa a tu carpeta de trabajo.", 422)
@@ -816,8 +905,9 @@ def entregar(con, t, resultado, rama, archivos, lista=None):
         lista = _d(hallazgos.validar(lista)) if lista else None
     except ValueError as e:
         raise ErrorNegocio(str(e), 422) from None
-    con.execute("UPDATE tareas SET entrega=?, rama=COALESCE(?,rama), archivos=?, hallazgos=COALESCE(?,hallazgos) WHERE id=?",
-                (resultado, (rama or "")[:300] or None, _d([str(a)[:500] for a in (archivos or [])[:500]]), lista, t["id"]))
+    reparto = espacios.validar_reparto(con, t, j(fila_corrida(con, t["corrida_id"])["config"]), encargos, tablero)
+    con.execute("UPDATE tareas SET coordina=?, entrega=?, rama=COALESCE(?,rama), archivos=?, hallazgos=COALESCE(?,hallazgos) WHERE id=?",
+                (reparto, resultado, (rama or "")[:300] or None, _d([str(a)[:500] for a in (archivos or [])[:500]]), lista, t["id"]))
     if t["entrega"] is None:  # corregir la entrega no llena la bitácora
         registrar(con, "agente", "entrega", "", t["corrida_id"], t["id"])
 
@@ -856,7 +946,7 @@ def saltar_todas(con):
 def por_calificar(con):
     """Terminadas hace menos de 3 días y sin respuesta, ni de las de antes, que eran por tarea."""
     return [dict(c) for c in con.execute(
-        "SELECT id, objetivo, terminada FROM corridas c WHERE estado='terminada' AND sirvio IS NULL AND terminada>? AND NOT EXISTS("
+        "SELECT id, objetivo, terminada FROM corridas c WHERE estado='terminada' AND espacio_id IS NULL AND sirvio IS NULL AND terminada>? AND NOT EXISTS("
         "SELECT 1 FROM tareas t WHERE t.corrida_id=c.id AND t.calificacion IS NOT NULL) ORDER BY terminada DESC, id DESC",
         (ahora() - PREGUNTA_DURA,))]
 
@@ -888,7 +978,7 @@ def ver_tarea(con, t):
 
 def ver_corrida(con, c, detalle=True):
     d = {k: c[k] for k in ("id", "objetivo", "perfil", "estado", "origen", "repetida_de", "motivo", "creada",
-                           "aprobada", "iniciada", "terminada", "sirvio")}
+                           "aprobada", "iniciada", "terminada", "sirvio", "espacio_id")}
     d["comentario"] = c["comentario"] or ""
     d["config"] = j(c["config"])
     d["en_fila"] = c["estado"] == "aprobada" and c["activada"] is None
@@ -908,7 +998,7 @@ def ver_corrida(con, c, detalle=True):
         tareas = _tareas(con, c["id"])
         espera = esperas(tareas)
         d["tareas"] = [{**ver_tarea(con, t), "despues_de": j(t["despues_de"]), "espera_a": espera[t["id"]]} for t in tareas]
-        d["notas"] = [dict(n) for n in con.execute("SELECT * FROM notas WHERE corrida_id=? ORDER BY id", cid)]
+        d["notas"] = espacios.notas_de_ronda(con, c["id"]) if c["espacio_id"] else [dict(n) for n in con.execute("SELECT * FROM notas WHERE corrida_id=? ORDER BY id", cid)]
         d["pedidos"] = [dict(p) for p in con.execute("SELECT * FROM pedidos WHERE corrida_id=? ORDER BY id", cid)]
         d["eventos"] = [dict(e) for e in con.execute(
             "SELECT * FROM (SELECT * FROM eventos WHERE corrida_id=? ORDER BY id DESC LIMIT 200) ORDER BY id", cid)]
@@ -952,9 +1042,9 @@ def catalogo(con):
 
 
 def sobrante(con, cfg):
-    """Modo Aviso: qué ofrecer cuando sobra uso cerca del reinicio semanal, o None. Solo lee: no aprueba ni inicia."""
+    """Modos Aviso y Automático: qué ofrecer cuando sobra uso cerca del reinicio semanal, o None. Solo lee: no aprueba ni inicia."""
     v = vigilante(con)
-    if ajuste(con, "modo") != "aviso" or paro(con)["activo"] or motivo_para_no_iniciar(con, cfg, {}) \
+    if ajuste(con, "modo") == "manual" or paro(con)["activo"] or motivo_para_no_iniciar(con, cfg, {}) \
             or con.execute(f"SELECT 1 FROM corridas WHERE ({ACTIVA}) OR ({EN_FILA})").fetchone() \
             or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
         return None
@@ -970,7 +1060,7 @@ def sobrante(con, cfg):
     # Una repetición conserva el objetivo: con él se evita ofrecer dos veces el mismo trabajo.
     vistos = {c["objetivo"] for c in con.execute("SELECT objetivo FROM corridas WHERE estado='propuesta'")}
     for c in con.execute(f"SELECT c.id, c.objetivo, {NOTA.format('AVG(t.calificacion)')} nota FROM corridas c JOIN tareas t ON t.corrida_id=c.id "
-                         "WHERE c.estado='terminada' GROUP BY c.id HAVING nota>=? ORDER BY nota DESC, c.id DESC",
+                         "WHERE c.estado='terminada' AND c.espacio_id IS NULL GROUP BY c.id HAVING nota>=? ORDER BY nota DESC, c.id DESC",
                          (AVISO_NOTA,)):
         if len(ofrece) >= AVISO_MAX:
             break
@@ -1013,6 +1103,7 @@ def resumen(con, cfg):
         "cambios": [{**dict(x), "resumen": j(x["resumen"]), "razones": j(x["razones"]), "cambio": None, "codigo_hash": None}
                     for x in con.execute("SELECT * FROM cambios WHERE estado='espera_panel' ORDER BY id LIMIT 50")],
         "por_calificar": por_calificar(con),
+        "espacios": [{k: x[k] for k in ("id", "nombre", "estado", "situacion", "hoy")} for x in espacios.listar(con, cfg)],
         "bandeja": {"total": hallazgos.contar(con), "lista": hallazgos.listar(con, limite=4)},
     }
 

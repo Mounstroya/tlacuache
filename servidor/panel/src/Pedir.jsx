@@ -4,7 +4,7 @@ import { ir } from './App.jsx'
 import { Error_, useAccion } from './util.jsx'
 
 /** Escribes lo que necesitas y dice qué entendió. Son reglas del servidor, no una IA: no gasta uso. */
-export default function Pedir({ recargar }) {
+export default function Pedir({ recargar, automatico }) {
   const [texto, setTexto] = useState('')
   const [x, setX] = useState(null)
   const { ocupado, error, correr } = useAccion()
@@ -35,8 +35,8 @@ export default function Pedir({ recargar }) {
           {listo && <p className="tenue">Trabajan: {x.agentes.join(' y ')}.</p>}
         </div>}
         <Error_ texto={error} />
-        <div className="fila"><button className={listo ? 'principal' : ''} disabled={ocupado || !texto.trim() || (x && !listo)}>{listo ? 'Preparar propuesta' : 'Continuar'}</button>
-          <span className="tenue">{listo ? 'Todavía no empieza: la revisas y la apruebas.' : <>O <a href="#/nueva">elige todo a mano</a>.</>}</span></div>
+        <div className="fila"><button className={listo ? 'principal' : ''} disabled={ocupado || !texto.trim() || (x && !listo)}>{!listo ? 'Continuar' : automatico ? 'Pedir' : 'Preparar propuesta'}</button>
+          <span className="tenue">{listo ? automatico ? 'Empieza sola: el modo Automático está encendido.' : 'Todavía no empieza: la revisas y la apruebas.' : <>O <a href="#/nueva">elige todo a mano</a>.</>}</span></div>
       </form>
     </section>
   )

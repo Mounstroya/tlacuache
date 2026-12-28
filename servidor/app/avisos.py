@@ -32,7 +32,7 @@ MAX_FALLOS = 10
 SIN_VIGILANTE = 600         # segundos sin latidos, con una corrida activa, para avisar que se atoró
 MAX_POR_VUELTA = 5          # más que eso se junta en un solo aviso
 NOCHE = "22:00"              # con el resumen de la mañana, desde esta hora se guarda lo que puede esperar
-ESPERAN = ("corrida_terminada", "corrida_creada")
+ESPERAN = ("corrida_terminada", "espacio_vacio")   # una corrida por aprobar avisa siempre en el momento
 DURA = 24 * 3600            # cuánto guarda el aviso el servicio de push si el celular está apagado
 # Solo servicios de push conocidos: así el servidor no hace peticiones a donde diga un tercero.
 SERVICIOS = re.compile(r"(fcm\.googleapis\.com|jmt17\.google\.com|([a-z0-9-]+\.)+push\.services\.mozilla\.com|"
@@ -177,11 +177,17 @@ def _aviso(titulo, texto, ruta="", marca=None, **mas):
 def _de_evento(e):
     c = e["corrida_id"]
     ruta = f"corrida/{c}"
+    if e["espacio_id"] and e["tipo"].startswith("corrida_"):
+        return None     # las rondas de un espacio no avisan una por una: solo si el espacio se pausa
+    if e["tipo"] == "espacio_vacio":
+        return _aviso("Tu equipo descansa hasta mañana", "Dos rondas seguidas no dejaron nada nuevo.", "espacios", "espacio")
+    if e["tipo"] == "espacio_pausa":
+        return _aviso("Un espacio se detuvo", "Abre Tlacuache para ver qué pasó.", "espacios", "espacio")
     if e["tipo"] == "corrida_terminada":
         return _aviso(f"Terminó la corrida {c}", "Ya puedes ver y calificar los resultados.", ruta, ruta)
     if e["tipo"] == "corrida_fallida":
         return _aviso(f"La corrida {c} se detuvo", "Abre Tlacuache para ver qué pasó.", ruta, ruta)
-    if e["tipo"] == "corrida_creada" and e["actor"] != "panel" and e["texto"] == "Corrida propuesta":
+    if e["tipo"] == "corrida_creada" and e["actor"] != "panel" and e["texto"] == "Corrida propuesta" and e["corrida_estado"] == "propuesta":
         return _aviso(f"Corrida {c} por aprobar", "No empieza hasta que la apruebes.", ruta, ruta, decidir=c)
     if e["tipo"] == "pedido":
         return _aviso("Un agente necesita tu respuesta", f"Es sobre la corrida {c}.", "", f"pedido-{e['id']}")
@@ -197,11 +203,16 @@ def _cuantos(n_, uno, varios):
 def _resumen(con, desde):
     """Lo de la noche en un aviso, solo con cantidades. None si no hay nada que contar."""
     def eventos(tipo):
-        return con.execute("SELECT COUNT(DISTINCT corrida_id) FROM eventos WHERE tipo=? AND creado>?", (tipo, desde)).fetchone()[0]
+        return con.execute("SELECT COUNT(DISTINCT corrida_id) FROM eventos WHERE tipo=? AND creado>? AND corrida_id NOT IN "
+                           "(SELECT id FROM corridas WHERE espacio_id IS NOT NULL)", (tipo, desde)).fetchone()[0]
+    rondas = con.execute("SELECT COUNT(*) FROM corridas WHERE espacio_id IS NOT NULL AND estado='terminada' AND terminada>?", (desde,)).fetchone()[0]
+    descansa = con.execute("SELECT COUNT(*) FROM eventos WHERE tipo='espacio_vacio' AND creado>?", (desde,)).fetchone()[0]
     por_aprobar = con.execute("SELECT COUNT(*) FROM corridas WHERE estado='propuesta'").fetchone()[0]
     pedidos = con.execute("SELECT COUNT(*) FROM pedidos WHERE estado='pendiente'").fetchone()[0]
     novedades = [_cuantos(eventos("corrida_terminada"), "corrida terminó", "corridas terminaron"),
                  _cuantos(eventos("corrida_fallida"), "se detuvo", "se detuvieron"),
+                 _cuantos(rondas, "ronda de tu equipo", "rondas de tu equipo"),
+                 _cuantos(descansa, "espacio descansó por falta de novedades", "espacios descansaron por falta de novedades"),
                  _cuantos(hallazgos.contar(con, desde), "resultado por ver", "resultados por ver"),
                  _cuantos(por_aprobar, "corrida por aprobar", "corridas por aprobar"),
                  _cuantos(pedidos, "agente espera tu respuesta", "agentes esperan tu respuesta")]
@@ -225,7 +236,8 @@ def pendientes(con, cfg):
             lista.append(_resumen(con, antes.get("resumen_en") or ahora() - DURA))
         hoy["resumen"], hoy["resumen_en"] = local.date().isoformat(), ahora()
     if antes:
-        for e in con.execute("SELECT * FROM eventos WHERE id>? ORDER BY id", (antes["evento"],)):
+        for e in con.execute("SELECT e.*, c.espacio_id, c.estado corrida_estado FROM eventos e LEFT JOIN corridas c ON c.id=e.corrida_id WHERE e.id>? "
+                             "ORDER BY e.id", (antes["evento"],)):
             if not (noche and e["tipo"] in ESPERAN):
                 lista.append(_de_evento(e))
         if con.execute("SELECT 1 FROM cambios WHERE id>? AND estado='espera_panel'", (antes["cambio"],)).fetchone():
@@ -253,6 +265,7 @@ def pendientes(con, cfg):
 def revisar(base, cfg):
     with base.escribir() as con:
         acciones.proponer_repeticiones(con, cfg)
+        n.aprobar_solas(con)    # antes de ver qué avisar: lo que ya se aprobó solo no se avisa «por aprobar»
         lista = pendientes(con, cfg)
         hay = con.execute("SELECT 1 FROM dispositivos").fetchone()
     return mandar(base, cfg, lista) if lista and hay else 0

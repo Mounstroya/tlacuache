@@ -75,12 +75,12 @@ class Aviso(unittest.TestCase):
         self.latido(uso=lectura)
         self.assertEqual(self.sobrante(), {"puntos": 50, "reinicia": lectura["semanal"]["reinicia"], "corridas": []})
 
-    def test_solo_en_modo_aviso(self):
+    def test_en_aviso_y_automatico(self):
         self.modo("manual")
         self.assertIsNone(self.sobrante())
         self.latido(topes={**TOPES, "automatico_permitido": True})
         self.hacer(cambios.aplicar_desde_panel, "modo", {"modo": "automatico"}, True)
-        self.assertIsNone(self.sobrante())
+        self.assertIsNotNone(self.sobrante())
         self.modo("aviso")
         self.assertIsNotNone(self.sobrante())
 

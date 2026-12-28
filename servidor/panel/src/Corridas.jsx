@@ -73,7 +73,7 @@ function Semanal({ c, modo, onListo }) {
   const igual = JSON.stringify([c.repeticion?.dias || [], c.repeticion?.hora]) === JSON.stringify([d.dias, d.dias.length ? d.hora : undefined])
   return (
     <details open={Boolean(c.repeticion)}><summary>{c.repeticion ? `Se repite: ${c.repeticion.dias.map((x) => DIAS[x]).join(', ')} a las ${c.repeticion.hora}` : 'Repetir cada semana'}</summary>
-      <p className="tenue">Ese día, si te sobra uso, deja lista la propuesta y te avisa. No empieza hasta que la apruebes.</p>
+      <p className="tenue">Ese día, si te sobra uso, {modo === 'automatico' ? 'la propone y empieza sola.' : 'deja lista la propuesta y te avisa. No empieza hasta que la apruebes.'}</p>
       {modo === 'manual' && <p className="nota-estado">Estás en modo Manual: no propone nada hasta que actives Aviso en Ajustes.</p>}
       {c.repeticion?.motivo && <p className="nota-estado">La última vez no se propuso: {c.repeticion.motivo}</p>}
       <div className="dias" role="group" aria-label="Días">{DIAS.map((n, i) => <button key={n} type="button" aria-pressed={d.dias.includes(i)} className={d.dias.includes(i) ? 'principal' : 'suave'}
@@ -117,13 +117,14 @@ export function Detalle({ id, recargar, parado, r }) {
   const antes = c.estado === 'borrador' || c.estado === 'propuesta'
   const viva = c.estado === 'aprobada' || c.estado === 'corriendo'
   const cerrando = !viva && c.tareas.some((t) => t.estado === 'corriendo')
-  const reanudable = ['pausada', 'detenida', 'fallida'].includes(c.estado) && c.aprobada && c.tareas.some((t) => ['pausada', 'pendiente'].includes(t.estado))
+  const reanudable = ['pausada', 'detenida', 'fallida'].includes(c.estado) && c.aprobada && (!c.espacio_id || c.estado === 'pausada') && c.tareas.some((t) => ['pausada', 'pendiente'].includes(t.estado))
   const k = c.config
   return (
     <>
       <div className="fila arriba"><h1>Corrida #{c.id}</h1><Estado de={c.en_fila ? 'en_fila' : c.estado} rechazada={c.rechazada} /></div>
       {fallo && <Aviso tipo="error" titulo="Los datos pueden estar viejos">{fallo}</Aviso>}
       <p className="texto grande">{c.objetivo}</p>
+      {k.espacio && <p className="tenue">Es la ronda {k.espacio.ronda} del espacio <a href={`#/espacios/${c.espacio_id}`}>{k.espacio.nombre}</a>.</p>}
       {c.arregla && <p className="tenue">Arregla algo que se encontró en la corrida <a href={`#/corrida/${c.arregla.corrida_id}`}>#{c.arregla.corrida_id}</a>.</p>}
       {c.motivo && <p className="nota-estado">{c.motivo}</p>}
       {cerrando && <Aviso tipo="info" titulo="Cerrando la tarea">El vigilante guarda la sesión antes de terminar. Puede tardar un minuto.</Aviso>}
@@ -132,7 +133,7 @@ export function Detalle({ id, recargar, parado, r }) {
         {antes && <button className="suave" onClick={() => setDialogo('rechazar')}>Rechazar</button>}
         {viva && <button disabled={accion.ocupado} onClick={() => accion.correr(() => hacer('/pausar'))}>Pausar</button>}
         {reanudable && <button className="principal" disabled={parado || cerrando} onClick={() => setDialogo('reanudar')}>{c.estado === 'fallida' ? 'Aprobar otra vez' : 'Reanudar'}</button>}
-        {!antes && <button className="suave" disabled={accion.ocupado} onClick={() => accion.correr(async () => {
+        {!antes && !c.espacio_id && <button className="suave" disabled={accion.ocupado} onClick={() => accion.correr(async () => {
           const n = await api('POST', `/corridas/${c.id}/repetir`); await recargar(); ir(`corrida/${n.id}`)
         })}>Repetir</button>}
       </div>
@@ -140,7 +141,7 @@ export function Detalle({ id, recargar, parado, r }) {
       <Error_ texto={accion.error} />
       <div className="columnas">
         <section>
-          {['terminada', 'fallida'].includes(c.estado) && <Calificar c={c} onListo={refrescar} />}
+          {['terminada', 'fallida'].includes(c.estado) && !c.espacio_id && <Calificar c={c} onListo={refrescar} />}
           {c.hallazgos.length > 0 && <><h2>Lo que entregaron</h2><ul className="lista separada">{c.hallazgos.map((h) => <Tarjeta key={h.id} h={h} r={r} conCorrida={false} alCambiar={refrescar} />)}</ul></>}
           <h2>Tareas</h2>
           <Tareas c={c} onQuitar={(t) => accion.correr(async () => { setC(await api('DELETE', `/corridas/${c.id}/tareas/${t.id}`)) })} />
@@ -160,14 +161,14 @@ export function Detalle({ id, recargar, parado, r }) {
               {c.terminada && <><dt>Terminó</dt><dd>{fecha(c.terminada)}{c.iniciada && `, duró ${duracion(c.terminada - c.iniciada)}`}</dd></>}
               {c.iniciada && <><dt>Uso semanal aproximado</dt><dd>{numero(c.consumo_semanal)} puntos. Incluye lo que tú usaste al mismo tiempo.</dd></>}
             </dl>
-            {!c.rechazada && c.estado !== 'borrador' && r && <Semanal c={c} modo={r.modo} onListo={setC} />}
+            {!c.rechazada && !c.espacio_id && c.estado !== 'borrador' && r && <Semanal c={c} modo={r.modo} onListo={setC} />}
           </section>
           {c.pedidos.length > 0 && <section><h2>Pedidos de permiso</h2><ul className="lista">{c.pedidos.map((p) => (
             <li key={p.id} className="nota"><b>{p.agente}</b> · {p.estado}<p className="texto">{p.texto}</p>{p.respuesta && <p className="tenue">Respondiste: {p.respuesta}</p>}</li>))}</ul></section>}
           <section>
             <h2>Notas entre agentes</h2>
             {c.notas.length ? <ul className="lista">{c.notas.map((n) => (
-              <li key={n.id} className="nota"><b>{n.agente}</b> <span className="tenue">{fecha(n.creada)}</span><p className="texto">{n.texto}</p></li>))}</ul>
+              <li key={n.id} className="nota"><b>{n.agente}</b>{n.para && ` a ${n.para}`} <span className="tenue">{fecha(n.creada)}</span><p className="texto">{n.texto}</p></li>))}</ul>
               : <p className="tenue">{k.comunicacion ? 'Todavía no hay notas.' : 'En esta corrida no se comunican.'}</p>}
           </section>
           {c.tareas.some((t) => t.memoria) && <details><summary>Lo que ya sabía</summary>
@@ -229,7 +230,7 @@ export function Historial() {
       <ul className="lista">{lista?.map((c) => (
         <li key={c.id} className="renglon"><a href={`#/corrida/${c.id}`}>
           <span className="fila arriba"><span className="titulo">{c.objetivo}</span><Estado de={c.estado} rechazada={c.rechazada} /></span>
-          <span className="tenue">#{c.id} · {c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · ${SIRVIO[c.sirvio] || `calificación ${numero(c.calificacion)}`}` : ''}</span>
+          <span className="tenue">#{c.id} · {c.espacio_id ? 'ronda de un espacio' : c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · ${SIRVIO[c.sirvio] || `calificación ${numero(c.calificacion)}`}` : ''}</span>
         </a></li>))}</ul>
       {ocupado && <p className="tenue">Cargando…</p>}
       {lista?.length > 0 && mas && !ocupado && <button className="suave" onClick={() => traer(lista)}>Ver más</button>}

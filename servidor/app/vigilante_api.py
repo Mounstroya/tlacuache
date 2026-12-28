@@ -46,6 +46,7 @@ class Acepta(BaseModel):
     modelos: list[str] = Field(max_length=100)
     herramientas: list[str] = Field(max_length=100)
     repos: list[str] | None = Field(None, max_length=1000)  # None: un vigilante anterior, que no los informa
+    espacios: bool = False  # sabe montar archivos de rondas anteriores
 
 
 class Latido(BaseModel):

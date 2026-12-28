@@ -191,7 +191,8 @@ class Memoria(unittest.TestCase):
 
     def test_una_base_vieja_se_actualiza_sin_perder_datos(self):
         viejo = db.ESQUEMA.replace(", memoria TEXT, commit_base TEXT", "").replace(", despues_de TEXT", "") \
-            .replace(", hallazgos TEXT", "").replace(", sirvio TEXT, comentario TEXT", "")
+            .replace(", hallazgos TEXT", "").replace(", sirvio TEXT, comentario TEXT, espacio_id INTEGER);", ");").replace(",\n  coordina TEXT", "") \
+            .replace(", creada INTEGER NOT NULL, para TEXT", ", creada INTEGER NOT NULL")
         self.assertNotIn("commit_base", viejo)
         with tempfile.TemporaryDirectory() as carpeta:
             con = sqlite3.connect(carpeta + "/agentes.db")

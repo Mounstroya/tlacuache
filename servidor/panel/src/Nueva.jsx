@@ -15,7 +15,7 @@ export function ajustar(partes) {
   return r
 }
 
-export default function Nueva({ recargar }) {
+export default function Nueva({ recargar, automatico }) {
   const [cat, setCat] = useState(null)
   const [previas, setPrevias] = useState([])
   const [f, setF] = useState(null)
@@ -126,8 +126,8 @@ export default function Nueva({ recargar }) {
         <span>Que se comuniquen<span className="tenue">Leen los resultados y notas de los demás. Hasta {cat.limites.tope_notas} notas.</span></span></label>
 
       <Error_ texto={envio.error} />
-      <button className="principal ancho" disabled={envio.ocupado || suma !== 100}>{envio.ocupado ? 'Guardando…' : 'Guardar propuesta'}</button>
-      <p className="tenue">Todavía no arranca: en el siguiente paso la revisas y la apruebas.</p>
+      <button className="principal ancho" disabled={envio.ocupado || suma !== 100}>{envio.ocupado ? 'Guardando…' : automatico ? 'Crear corrida' : 'Guardar propuesta'}</button>
+      <p className="tenue">{automatico ? 'Empieza sola: el modo Automático está encendido.' : 'Todavía no arranca: en el siguiente paso la revisas y la apruebas.'}</p>
     </form>
   )
 }

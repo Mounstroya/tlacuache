@@ -356,13 +356,18 @@ def test_resumen_de_la_manana_junta_la_noche(manana):
     assert m.revisar() == []  # la primera vez no cuenta lo anterior
     m.admin("proponer_corrida", objetivo="SECRETO", perfil="codigo")
     assert m.revisar() == ["Corrida 1 por aprobar"] and m.salidas[0]["decidir"] == 1
-    m.reloj(0, "23:00")
+    m.reloj(1, "03:24")
     m.admin("proponer_corrida", objetivo="SECRETO", perfil="codigo")
-    assert m.revisar() == []
+    assert m.revisar() == ["Corrida 2 por aprobar"]     # espera a la persona: avisa en el momento, también de noche
+    m.panel("POST", "/corridas/2/aprobar")
+    m.reloj(1, "04:00")
+    m.terminar(2)
+    assert m.revisar() == []        # que terminó sí puede esperar
     m.reloj(1, "07:59")
     assert m.revisar() == []
     m.reloj(1, "08:00")
-    assert m.revisar() == ["Buenos días"] and m.salidas[0]["texto"] == "2 corridas por aprobar."
+    assert m.revisar() == ["Buenos días"]
+    assert m.salidas[0]["texto"].startswith("1 corrida terminó") and "1 corrida por aprobar" in m.salidas[0]["texto"]
     assert "SECRETO" not in json.dumps(m.salidas) and m.revisar() == []
     m.reloj(1, "12:00")
     assert m.revisar() == []

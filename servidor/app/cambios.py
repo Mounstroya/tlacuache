@@ -4,8 +4,9 @@ import json
 import re
 import secrets
 
+from . import espacios
 from .db import ahora, ajuste, guardar_ajuste, registrar
-from .negocio import ErrorNegocio, _entero, _texto, j, validar_horario, vigilante
+from .negocio import ErrorNegocio, _entero, _texto, automatico_permitido, j, poner_modo, validar_horario
 from .seguridad import huella
 
 HERRAMIENTAS_TRANQUILAS = {"Read", "Glob", "Grep", "Write", "Edit"}
@@ -14,7 +15,7 @@ RANGOS = {"reserva_semanal": (0, 95), "tope_cinco_horas": (1, 100), "max_turnos"
           "max_minutos": (1, 480), "tope_notas": (0, 200)}
 NOMBRES = {"reserva_semanal": "Reserva semanal", "tope_cinco_horas": "Tope de 5 horas",
            "max_turnos": "Máximo de turnos", "max_minutos": "Máximo de minutos", "tope_notas": "Notas por corrida"}
-TIPOS = ("agente", "perfil", "horario", "repo", "modo", "limites")
+TIPOS = ("agente", "perfil", "horario", "repo", "modo", "limites", "espacio")
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
 
@@ -36,7 +37,7 @@ def _activo(valor):
     return valor
 
 
-def evaluar(con, tipo, cambio):
+def evaluar(con, tipo, cambio, panel=False):
     """Devuelve (final, resumen, razones). `razones` no vacío significa que debe confirmarse en el panel."""
     if tipo not in TIPOS:
         raise ErrorNegocio(f"Tipo desconocido. Se aceptan: {', '.join(TIPOS)}.", 422)
@@ -59,9 +60,9 @@ def evaluar(con, tipo, cambio):
             raise ErrorNegocio("El modo es manual, aviso o automatico.", 422)
         antes, final = {"modo": ajuste(con, "modo")}, {"modo": cambio["modo"]}
         if final["modo"] == "automatico" and antes["modo"] != "automatico":
-            if not (vigilante(con).get("topes") or {}).get("automatico_permitido"):
+            if not automatico_permitido(con):
                 raise ErrorNegocio("El archivo de topes del vigilante no permite el modo Automático.", 403)
-            razones.append("Activa el modo Automático.")
+            razones.append("Enciende el modo Automático: lo que se proponga desde ahora se aprueba y empieza solo, dentro de tus topes.")
 
     elif tipo == "horario":
         _solo(cambio, ("desde", "hasta"))
@@ -130,6 +131,15 @@ def evaluar(con, tipo, cambio):
             raise ErrorNegocio("Los porcentajes del perfil deben sumar 100% y no repetir agentes.", 422)
         final["agentes"] = limpio
 
+    elif tipo == "espacio":
+        _solo(cambio, ("id", *espacios.CAMPOS))
+        if cambio.get("id") is not None:
+            antes = {"id": cambio["id"], **j(espacios.fila(con, _entero(cambio["id"], 1, 2 ** 53, "El id del espacio"))["config"])}
+        final = {"id": antes.get("id"), **espacios.validar(con, cambio, antes)}
+        suben = espacios.limites_que_suben(con, final, antes)
+        if suben and not panel:     # ni siquiera queda por confirmar: eso lo decide la persona desde el panel
+            raise ErrorNegocio(f"Los límites de un espacio solo los sube la persona en el panel: {', '.join(suben)}.", 403)
+
     resumen = [{"campo": k, "antes": antes.get(k), "despues": v} for k, v in final.items() if antes.get(k) != v]
     if not resumen:
         raise ErrorNegocio("Ese cambio no modifica nada.", 422)
@@ -140,7 +150,9 @@ def _guardar(con, tipo, f, actor):
     d = lambda x: json.dumps(x, ensure_ascii=False)
     if tipo == "limites":
         guardar_ajuste(con, "limites", f)
-    elif tipo in ("modo", "horario"):
+    elif tipo == "modo":
+        poner_modo(con, f["modo"], f.get("aprobar_pendientes", False))
+    elif tipo == "horario":
         guardar_ajuste(con, tipo, f[tipo])
     elif tipo == "repo":
         con.execute("INSERT INTO repos VALUES(?,?) ON CONFLICT(nombre) DO UPDATE SET activo=excluded.activo",
@@ -156,6 +168,8 @@ def _guardar(con, tipo, f, actor):
         con.execute("INSERT INTO perfiles VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nombre=excluded.nombre,"
                     "descripcion=excluded.descripcion, agentes=excluded.agentes, activo=excluded.activo",
                     (f["id"], f["nombre"], f["descripcion"], d(f["agentes"]), f["activo"]))
+    elif tipo == "espacio":
+        return espacios.guardar(con, {k: f[k] for k in espacios.CAMPOS}, f["id"], actor)
     registrar(con, actor, "configuracion", f"{tipo} {f.get('id') or f.get('nombre') or ''}".strip())
 
 
@@ -169,7 +183,19 @@ def previsualizar(con, cfg, tipo, cambio):
                 (tipo, json.dumps(cambio), json.dumps(resumen, ensure_ascii=False),
                  json.dumps(razones, ensure_ascii=False), huella(codigo), caduca, ahora()))
     return {"codigo": codigo, "caduca_en_segundos": cfg.codigo_minutos * 60, "cambios": resumen,
-            "requiere_panel": bool(razones), "razones": razones}
+            "requiere_panel": bool(razones), "razones": razones, **_apaga(con, tipo, cambio)}
+
+
+def _apaga(con, tipo, cambio):
+    """Aviso si el cambio apaga un espacio que hoy trabaja solo."""
+    if tipo == "agente":
+        nombres = espacios.usan(con, cambio["id"])
+    elif tipo == "espacio" and cambio.get("id") and set(cambio) - {"id", "nombre"}:
+        e = espacios.fila(con, cambio["id"])
+        nombres = [j(e["config"])["nombre"]] if e["estado"] != "apagado" else []
+    else:
+        nombres = []
+    return {"aviso": f"Al aplicarlo se apaga: {', '.join(nombres)}. La persona lo enciende otra vez en el panel."} if nombres else {}
 
 
 def _revalidar(con, x):
@@ -186,11 +212,11 @@ def aplicar(con, codigo):
         raise ErrorNegocio("El código no existe, ya se usó o caducó. Vuelve a previsualizar.", 403)
     final, razones = _revalidar(con, x)
     estado = "espera_panel" if razones else "aplicado"
-    if not razones:
-        _guardar(con, x["tipo"], final, "admin")
+    eid = None if razones else _guardar(con, x["tipo"], final, "admin")
     con.execute("UPDATE cambios SET estado=?, codigo_hash=NULL, resuelto=? WHERE id=?",
                 (estado, None if razones else ahora(), x["id"]))
-    return {"estado": estado, "mensaje": "Falta confirmarlo en el panel con la contraseña." if razones else "Aplicado."}
+    return {"estado": estado, "mensaje": "Falta confirmarlo en el panel con la contraseña." if razones else "Aplicado.",
+            **({"espacio_id": eid, "siguiente_paso": "La persona lo revisa y lo enciende en el panel, en Espacios."} if eid else {})}
 
 
 def resolver_en_panel(con, id_, aprobar):
@@ -205,8 +231,9 @@ def resolver_en_panel(con, id_, aprobar):
 
 
 def aplicar_desde_panel(con, tipo, cambio, confirmado):
-    final, resumen, razones = evaluar(con, tipo, cambio)
+    pendientes = tipo == "modo" and cambio.get("modo") == "automatico" and cambio.pop("aprobar_pendientes", False) is True
+    final, resumen, razones = evaluar(con, tipo, cambio, panel=True)
     if razones and not confirmado:
         raise ErrorNegocio(" ".join(razones) + " Confirma con tu contraseña.", 403, "requiere_clave")
-    _guardar(con, tipo, final, "panel")
+    _guardar(con, tipo, {**final, "aprobar_pendientes": True} if pendientes else final, "panel")
     return resumen

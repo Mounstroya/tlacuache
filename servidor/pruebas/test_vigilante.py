@@ -46,8 +46,9 @@ def test_tarea_trae_los_campos_del_contrato(m):
 def test_config_del_contrato(m):
     r = m.c.get("/api/vigilante/config", headers={"Authorization": "Bearer " + "v" * 40}).json()
     assert {"repos", "perfiles", "agentes"} <= set(r)
-    assert {a["id"] for a in r["agentes"]} == {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
-    assert {p["id"] for p in r["perfiles"]} == {"marketing", "ventas", "videos", "codigo", "mixto"}
+    assert {a["id"] for a in r["agentes"]} == {"marketing", "vendedor", "videos", "programador", "revisor", "producto",
+                                                "directora", "prospectos", "mensajes", "creativo", "buscador", "numeros", "cliente_dificil"}
+    assert {p["id"] for p in r["perfiles"]} == {"marketing", "ventas", "videos", "codigo", "mixto", "consultoria"}
 
 
 def test_recorrido_completo(m):

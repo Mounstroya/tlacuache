@@ -176,4 +176,4 @@ def test_persiste_tras_reiniciar(abrir):
     m = abrir()
     m.c.cookies, m.csrf = galletas, csrf
     assert [a["nombre"] for a in m.panel("GET", "/catalogo")["agentes"]].count("Revisora") == 1  # no se resiembra
-    assert len(m.panel("GET", "/catalogo")["agentes"]) == 6
+    assert len(m.panel("GET", "/catalogo")["agentes"]) == 13

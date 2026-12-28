@@ -232,3 +232,33 @@ blockquote { margin: .5rem 0; padding: .6rem .8rem; background: var(--fondo); bo
   .filtros { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: .2rem 1rem; scrollbar-width: none; }
   .filtros button { flex: none; }
 }
+
+/* Espacios: un color por agente, según su lugar en el equipo. Mezclado con la tinta conserva el contraste en claro y oscuro. */
+.c-0 { --quien: #257de0; } .c-1 { --quien: #d9541a; } .c-2 { --quien: #1f9a5b; } .c-3 { --quien: #b0369c; }
+.c-4 { --quien: #a87b00; } .c-5 { --quien: #0b96a6; } .c-6 { --quien: #7a5be0; } .c-7 { --quien: #cf3352; } .c-x { --quien: var(--campo); }
+.chat { display: flex; flex-direction: column; gap: .6rem; max-height: min(70vh, 640px); overflow-y: auto; padding: .8rem; background: var(--suave); border-radius: 10px; }
+.chat > button { align-self: center; flex: none; }
+.mensaje { flex: none; align-self: flex-start; max-width: 92%; background: var(--papel); border-left: 4px solid var(--quien); border-radius: 4px 10px 10px 4px; padding: .5rem .75rem; }
+.mensaje b { color: color-mix(in srgb, var(--quien) 62%, var(--tinta)); }
+.mio { align-self: flex-end; background: var(--acento); color: var(--sobre); border: 0; border-radius: 10px; }
+.mio b { color: inherit; }
+.mio summary { color: inherit; }
+.mensaje .de { margin: 0; font-size: .8125rem; color: var(--tenue); }
+.mio .de { color: inherit; }
+.mensaje summary { color: inherit; font-weight: 400; padding: 0; white-space: pre-wrap; }
+.mensaje details[open] summary { color: var(--tenue); }
+.mio details[open] summary { color: inherit; }
+.corte { flex: none; text-align: center; font-size: .8125rem; font-weight: 600; color: var(--tenue); }
+.corte.nota-estado { color: var(--ambar); }
+.tablon { max-height: 420px; overflow-y: auto; }
+.escribir label { margin: .9rem 0 .5rem; }
+.miembro { display: flex; gap: .7rem; padding: .5rem 0; }
+.miembro p { margin: 0; }
+.cara { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-weight: 700; color: color-mix(in srgb, var(--quien) 62%, var(--tinta)); background: color-mix(in srgb, var(--quien) 16%, var(--papel)); }
+.limite-espacio input { width: 96px; flex: none; margin: 0; }
+.limite-espacio { margin: .5rem 0; font-weight: 400; }
+@media (max-width: 799px) { nav a { padding-inline: .1rem; font-size: .8125rem; } }
+.automatico { flex: none; font-size: .8125rem; font-weight: 600; padding: .3rem .6rem; border-radius: 6px; background: var(--ambar-f); color: var(--ambar); text-decoration: none; }
+.marco > header .automatico { margin-left: auto; }
+.marca { white-space: nowrap; }
+@media (max-width: 480px) { .marco > header:has(.automatico) { gap: .5rem; } .marco > header:has(.automatico) .stop { min-width: 0; padding-inline: .8rem; } }

@@ -161,6 +161,8 @@ def guardar_repeticion(con, cid, dias, hora):
         return
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora or ""):
         raise n.ErrorNegocio("La hora va en formato HH:MM.", 422)
+    if c["espacio_id"]:
+        raise n.ErrorNegocio("Es una ronda de un espacio: ahí mismo sigue sola.")
     if c["estado"] == "borrador" or (c["estado"] == "detenida" and not c["aprobada"]):
         raise n.ErrorNegocio("Un borrador o una corrida rechazada no se puede repetir cada semana.")
     con.execute("INSERT INTO repeticiones(corrida_id,dias,hora,creada) VALUES(?,?,?,?) ON CONFLICT(corrida_id) DO UPDATE "

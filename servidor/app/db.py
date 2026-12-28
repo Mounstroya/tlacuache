@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS corridas(
     ('borrador','propuesta','aprobada','corriendo','pausada','detenida','terminada','fallida')),
   config TEXT NOT NULL, origen TEXT NOT NULL, repetida_de INTEGER, motivo TEXT NOT NULL DEFAULT '',
   creada INTEGER NOT NULL, aprobada INTEGER, activada INTEGER,
-  iniciada INTEGER, terminada INTEGER, sirvio TEXT, comentario TEXT);
+  iniciada INTEGER, terminada INTEGER, sirvio TEXT, comentario TEXT, espacio_id INTEGER);
 CREATE TABLE IF NOT EXISTS tareas(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL REFERENCES corridas(id),
   orden INTEGER NOT NULL, agente TEXT NOT NULL, titulo TEXT NOT NULL, encargo TEXT NOT NULL DEFAULT '',
@@ -37,11 +37,12 @@ CREATE TABLE IF NOT EXISTS tareas(
   tokens INTEGER NOT NULL DEFAULT 0, turnos INTEGER NOT NULL DEFAULT 0, minutos REAL NOT NULL DEFAULT 0,
   entrega TEXT, resultado TEXT, rama TEXT, archivos TEXT NOT NULL DEFAULT '[]', error TEXT,
   calificacion INTEGER CHECK(calificacion BETWEEN 1 AND 5), comentario TEXT NOT NULL DEFAULT '',
-  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER, memoria TEXT, commit_base TEXT, hallazgos TEXT);
+  creada INTEGER NOT NULL, iniciada INTEGER, terminada INTEGER, memoria TEXT, commit_base TEXT, hallazgos TEXT,
+  coordina TEXT);
 CREATE INDEX IF NOT EXISTS tareas_corrida ON tareas(corrida_id, orden);
 CREATE TABLE IF NOT EXISTS notas(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
-  agente TEXT NOT NULL, texto TEXT NOT NULL, creada INTEGER NOT NULL);
+  agente TEXT NOT NULL, texto TEXT NOT NULL, creada INTEGER NOT NULL, para TEXT);
 CREATE TABLE IF NOT EXISTS pedidos(
   id INTEGER PRIMARY KEY AUTOINCREMENT, corrida_id INTEGER NOT NULL, tarea_id INTEGER NOT NULL,
   agente TEXT NOT NULL, texto TEXT NOT NULL,
@@ -79,10 +80,22 @@ CREATE TABLE IF NOT EXISTS lecturas(
 CREATE TABLE IF NOT EXISTS repeticiones(
   corrida_id INTEGER PRIMARY KEY REFERENCES corridas(id), dias TEXT NOT NULL, hora TEXT NOT NULL, ultima TEXT,
   motivo TEXT NOT NULL DEFAULT '', creada INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS espacios(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, config TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'apagado' CHECK(estado IN ('apagado','encendido','pausa')),
+  motivo TEXT NOT NULL DEFAULT '', pausa_hasta INTEGER, aprobado TEXT, encendido INTEGER, tablero TEXT NOT NULL DEFAULT '',
+  tablero_en INTEGER, rondas INTEGER NOT NULL DEFAULT 0, vacias INTEGER NOT NULL DEFAULT 0, fallas INTEGER NOT NULL DEFAULT 0,
+  creado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mensajes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, espacio_id INTEGER NOT NULL REFERENCES espacios(id), corrida_id INTEGER, tarea_id INTEGER,
+  tipo TEXT NOT NULL CHECK(tipo IN ('persona','nota','encargo','entrega','sistema')),
+  autor TEXT NOT NULL, para TEXT, texto TEXT NOT NULL, creado INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS mensajes_espacio ON mensajes(espacio_id, id);
 CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, creado INTEGER NOT NULL);
 """
 
-COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos"), "corridas": ("sirvio", "comentario")}
+COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos", "coordina"),
+            "corridas": ("sirvio", "comentario", "espacio_id INTEGER"), "notas": ("para",)}  # sin tipo es TEXT
 LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,
                      "max_minutos": 45, "tope_notas": 20}
 
@@ -102,12 +115,14 @@ class Base:
             for tabla, columnas in COLUMNAS.items():  # una base anterior se actualiza sola
                 hay = {f["name"] for f in con.execute(f"PRAGMA table_info({tabla})")}
                 for columna in columnas:
-                    if columna not in hay:
-                        con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} TEXT")
+                    if columna.split()[0] not in hay:
+                        con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna if ' ' in columna else columna + ' TEXT'}")
         finally:
             con.close()
         with self.escribir() as con:
             self._sembrar(con)
+            if ajuste(con, "modo") == "automatico" and not ajuste(con, "automatico"):
+                guardar_ajuste(con, "modo", "manual")  # se guardó cuando no hacía nada: la persona no aprobó lo que hace hoy
 
     def _abrir(self):
         con = sqlite3.connect(self.ruta, timeout=10, isolation_level=None, check_same_thread=False)

@@ -4,7 +4,7 @@ Panel, base de datos y MCP para que varios agentes trabajen con el uso que sobra
 Este contenedor **solo guarda y muestra**: no lanza procesos, no lee tu cuenta de Claude y no usa el socket de Docker.
 Quien ejecuta las tareas es el *vigilante*, un servicio aparte en el equipo.
 
-Versión 1: modo Manual o Aviso y un agente a la vez.
+Versión 1: modo Manual, Aviso o Automático, espacios y un agente a la vez.
 
 ## Instalación
 
@@ -51,7 +51,8 @@ Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. 
    - **Aprobar para programar**: deja la publicación en una lista que se lee por MCP. Desde aquí no se publica nada.
 4. **¿Te sirvió?** Sí, Más o menos o No, una vez por corrida. Puedes saltarla; si no contestas, se quita a los 3 días y no
    cuenta. Lo que más te sirve aparece primero. Todos empiezan en 3 de 5 y el promedio se mueve poco a poco.
-5. **STOP** detiene todo sin preguntar. Quitarlo pide la contraseña y no reanuda nada por sí solo.
+5. **STOP** detiene todo sin preguntar. Quitarlo pide la contraseña y no reanuda lo detenido. En modo Automático, lo que estaba
+   por aprobar sí empieza.
 
 Para que un agente trabaje con código, agrega el repo en Ajustes con el mismo nombre que tiene en el vigilante. La ruta
 solo existe allá.
@@ -72,7 +73,7 @@ cuenta: lo que uses mientras trabaja un agente cae en la parte de los agentes.
 ### Repetir cada semana
 
 Dentro de una corrida, «Repetir cada semana» elige días y hora. Ese día, si al ritmo de la semana te sobra uso, deja lista la
-propuesta y te avisa. **No la aprueba**, y en modo Manual no propone nada. Si ese día no sobra, se salta.
+propuesta y te avisa. Solo en modo Automático empieza sola, y en modo Manual no propone nada. Si ese día no sobra, se salta.
 
 Con «Que se comuniquen», cada tarea recibe los resultados y archivos de las que ya terminaron en su misma corrida.
 
@@ -85,6 +86,28 @@ inicia nada.**
 Avisa solo si faltan 48 horas o menos para el reinicio semanal, quedan al menos 15 puntos antes de tu tope, la ventana de
 5 horas permite empezar, no hay corrida activa ni en la fila, no hay STOP y la lectura del uso es reciente y confiable.
 «Ahora no» oculta el aviso en ese navegador hasta el siguiente reinicio semanal.
+
+### Modo Automático
+
+Lo que se propone se aprueba solo y entra a la fila: lo que proponga Claude, lo que se repite cada semana y lo que pidas en el
+panel. Se enciende en Ajustes con tu contraseña y pregunta si incluye lo que ya esperaba. El encabezado muestra que está
+encendido y cada aprobación queda en la bitácora como «automática». Apagarlo es un toque: lo que no ha empezado vuelve a
+esperar tu aprobación.
+
+Necesita `automatico_permitido: true` en el archivo de topes del vigilante. Si una corrida se bloquea, no aprueba otra hasta que
+la revises. Nunca confirma cambios que aflojan una protección, ni responde permisos de los agentes, ni enciende espacios.
+
+### Espacios
+
+En **Espacios** creas un equipo (quién coordina, quiénes trabajan y quién critica), con objetivo, contexto y límites por día.
+Se crea apagado. **Encender** pide tu contraseña y es tu aprobación para todas sus rondas; Apagar corta la que esté en marcha.
+
+- La página muestra qué hace o por qué espera, lo gastado hoy, el tablero, la conversación y lo entregado.
+- Lo que le escribas es instrucción para la ronda siguiente.
+- Cambiar algo más que el nombre, o las instrucciones de uno de sus agentes, lo apaga hasta que lo enciendas otra vez.
+- Dos rondas sin nada nuevo: descansa hasta mañana. Dos fallas seguidas: espera a que lo revises.
+- STOP apaga todos los espacios. Quitarlo no los enciende.
+- Una corrida aprobada va antes que la ronda siguiente.
 
 ### Esperas, pausas y bloqueos
 
@@ -114,13 +137,14 @@ detener y configurar. Configurar lleva dos pasos:
 
 **No puede** aprobar corridas, usar «Arréglalo» ni quitar el STOP. Si un cambio afloja una protección (subir límites, bajar la reserva,
 dar herramientas con más alcance, encender un agente apagado, permitir un repo o activar Automático), espera hasta que lo confirmes en el panel.
+Puede preparar, editar y apagar un espacio, pero no encenderlo ni subirle límites.
 
 El MCP del agente (`/mcp/agente`) no se configura a mano: el vigilante recibe un token distinto en cada entrega.
 
 ## Seguridad
 
 - **Tokens separados** para vigilante, administrador y cada tarea. Ninguno abre lo de otro ni el panel.
-- **El agente** solo ve su tarea y las notas de su corrida. Su token se guarda como hash y muere al cerrar la tarea.
+- **El agente** solo ve su tarea y las notas de su corrida o de su espacio. Su token se guarda como hash y muere al cerrar la tarea.
 - **Contraseña** con scrypt. Cinco intentos fallidos por IP, o 20 en total, bloquean 15 minutos.
 - **Sesión** en cookie HttpOnly y SameSite=Strict, protección CSRF, y verificación de origen y de Host.
   Vence a los 7 días o tras 24 horas sin uso.
@@ -139,7 +163,7 @@ cierra todas las sesiones abiertas.
 ## App y avisos en el celular
 
 El panel se puede instalar como app desde el navegador y mandar avisos: cuando una corrida termina o se detiene, cuando
-algo espera tu aprobación, cuando el vigilante deja de responder y, en modo Aviso, cuando te sobra uso. Se activan en
+algo espera tu aprobación, a la hora que sea, cuando el vigilante deja de responder y, en modo Aviso o Automático, cuando te sobra uso. Se activan en
 Ajustes, en cada dispositivo.
 
 - **Necesitan HTTPS.** Es una regla de los navegadores, con la única excepción de `localhost`. El certificado puede ser

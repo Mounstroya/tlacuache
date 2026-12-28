@@ -45,7 +45,7 @@ export default function Ajustes({ r, recargar, onSalir }) {
         <div>
           <Avisos />
           <Limites key={JSON.stringify(cat.limites)} limites={cat.limites} topes={r.topes} guardar={guardar} />
-          <Modo modo={cat.modo} permitido={r.topes.automatico_permitido} guardar={guardar} />
+          <Modo modo={cat.modo} r={r} guardar={guardar} onListo={async () => { await traer(); await recargar() }} />
           <Repeticiones />
           <Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} />
         </div>
@@ -91,22 +91,34 @@ function Limites({ limites, topes, guardar }) {
 const MODOS = {
   manual: 'Manual: nada arranca sin que lo apruebes.',
   aviso: 'Aviso: si te sobra uso cerca del reinicio semanal, Inicio te propone qué correr. Nada arranca sin que lo apruebes.',
-  automatico: 'Automático',
+  automatico: 'Automático: lo que se propone se aprueba y empieza solo, dentro de tus topes.',
 }
 
-function Modo({ modo, permitido, guardar }) {
+function Modo({ modo, r, guardar, onListo }) {
   const g = useGuardar(guardar)
+  const [pide, setPide] = useState(false)
+  const [tambien, setTambien] = useState(false)
+  const permitido = r.topes.automatico_permitido
+  const esperan = r.propuestas.filter((c) => c.estado === 'propuesta').length
   return (
     <section><h2>Modo</h2>
       <p>{MODOS[modo]}</p>
       {modo !== 'aviso' && <p className="tenue">{MODOS.aviso}</p>}
-      <p className="tenue">En esta versión Automático solo queda guardado: ninguna corrida se inicia sola.{!permitido && ' Además, el archivo de topes del vigilante no lo permite.'}</p>
+      {modo !== 'automatico' && <p className="tenue">{MODOS.automatico}{!permitido && ' Para encenderlo, el archivo de topes del equipo debe llevar «automatico_permitido» en true y el vigilante estar conectado.'}</p>}
+      {modo === 'automatico' && <p className="tenue">Al apagarlo, lo que no ha empezado vuelve a esperar tu aprobación. Lo que ya empezó termina.</p>}
       <Error_ texto={g.error} />
       <div className="fila acciones">
-        {modo !== 'manual' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'manual' })}>Volver a Manual</button>}
-        {modo !== 'aviso' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'aviso' })}>Activar Aviso</button>}
-        {modo !== 'automatico' && permitido && <button className="suave" disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'automatico' })}>Activar Automático</button>}
+        {modo !== 'manual' && <button disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'manual' })}>{modo === 'automatico' ? 'Apagar Automático' : 'Volver a Manual'}</button>}
+        {modo !== 'aviso' && <button className="suave" disabled={g.ocupado} onClick={() => g.enviar('modo', { modo: 'aviso' })}>Activar Aviso</button>}
+        {modo !== 'automatico' && permitido && <button className="suave" disabled={g.ocupado} onClick={() => { setTambien(false); setPide(true) }}>Encender Automático</button>}
       </div>
+      {pide && <Confirmar titulo="Encender el modo Automático" boton="Encender" onCerrar={() => setPide(false)}
+        onConfirmar={async (clave) => { await api('POST', '/configuracion', { tipo: 'modo', cambio: { modo: 'automatico', aprobar_pendientes: tambien }, clave }); await onListo() }}>
+        <p>Las corridas que proponga Claude, las que se repiten cada semana y las que pidas aquí empiezan solas, una por una, sin preguntarte.</p>
+        <p>Siguen tus topes: paran si tu semana llega a {100 - r.limites_efectivos.reserva_semanal}% usado, esperan si se llena la ventana de 5 horas y nunca usan el uso extra. El STOP y las dos fallas seguidas también las paran.</p>
+        <p className="tenue">El código queda en ramas aparte y nada se publica. Todavía te preguntan: aflojar un límite, los permisos que pida un agente y encender un espacio.</p>
+        {esperan > 0 && <label className="casilla"><input type="checkbox" checked={tambien} onChange={(e) => setTambien(e.target.checked)} />
+          <span>{esperan === 1 ? 'Aprobar también la que ya espera' : `Aprobar también las ${esperan} que ya esperan`}<span className="tenue">Si no la marcas, {esperan === 1 ? 'esa sigue' : 'esas siguen'} esperando tu decisión.</span></span></label>}</Confirmar>}
     </section>
   )
 }

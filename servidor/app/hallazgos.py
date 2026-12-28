@@ -72,15 +72,18 @@ def bloqueada(t):
 
 def guardar(con, t):
     """Al terminar una tarea. Primero lo estructurado; si no viene, su sección; si tampoco, una tarjeta con el resumen."""
-    lista = json.loads(t["hallazgos"]) if t["hallazgos"] else de_texto(t["entrega"], t["resultado"])
     texto = t["entrega"] or t["resultado"] or ""
     corto = secciones(t["entrega"], t["resultado"]).get("CAMBIOS", "").strip() or texto.strip()
-    c = con.execute("SELECT c.objetivo, a.nombre FROM corridas c LEFT JOIN agentes a ON a.id=? WHERE c.id=?",
+    c = con.execute("SELECT c.objetivo, c.config, a.nombre FROM corridas c LEFT JOIN agentes a ON a.id=? WHERE c.id=?",
                     (t["agente"], t["corrida_id"])).fetchone()
+    # En un espacio, quien coordina y quien critica le hablan al equipo: solo dejan tarjeta si la piden.
+    espacio = json.loads(c["config"]).get("espacio") or {}
+    interna = bool(espacio) and t["agente"] in (espacio["coordinador"], espacio["critico"])
+    lista = json.loads(t["hallazgos"]) if t["hallazgos"] else [] if interna else de_texto(t["entrega"], t["resultado"])
     titulo = " ".join((c["objetivo"] if t["titulo"] == c["nombre"] else t["titulo"]).split())  # sin título propio lleva el del agente
     if t["rama"]:
         lista = [{"tipo": "cambio", "titulo": f"Cambio listo: {titulo}", "lugar": t["rama"], "detalle": corto}, *lista]
-    elif not lista and texto.strip() and not bloqueada(t):
+    elif not lista and not interna and texto.strip() and not bloqueada(t):
         lista = [{"tipo": "resultado", "titulo": titulo, "detalle": corto}]
     repos = {t["repo"]} if t["repo"] else {f["repo"] for f in con.execute(
         "SELECT DISTINCT repo FROM tareas WHERE corrida_id=? AND repo IS NOT NULL", (t["corrida_id"],))}
@@ -121,7 +124,7 @@ def _nuevos():
     return "h.estado='nuevo' AND h.creado>?", ahora() - VISIBLES
 
 
-def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None):
+def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None, espacio=None):
     filtros, valores = [], []
     if corrida is not None:
         filtros, valores = ["h.corrida_id=?"], [corrida]
@@ -130,6 +133,9 @@ def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None):
         filtros, valores = [f], [desde]
     else:
         filtros, valores = ["h.estado=?"], [estado]
+    if espacio is not None:
+        filtros.append("h.corrida_id IN (SELECT id FROM corridas WHERE espacio_id=?)")
+        valores.append(espacio)
     if antes_de:
         filtros.append("h.id<?")
         valores.append(antes_de)

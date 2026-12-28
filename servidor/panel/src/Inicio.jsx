@@ -7,7 +7,8 @@ import { Tarjeta } from './Bandeja.jsx'
 import Pedir from './Pedir.jsx'
 
 const ORIGEN = { admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' }
-const TIPOS = { limites: 'límites', repo: 'repo permitido' }
+const EN_ESPACIO = { encendido: 'Encendido', pausa: 'En pausa' }
+const TIPOS = { limites: 'límites', espacio: 'espacio', repo: 'repo permitido' }
 
 export default function Inicio({ r, recargar }) {
   const hay = r.propuestas.length + r.pedidos.length + r.cambios.length > 0
@@ -20,10 +21,10 @@ export default function Inicio({ r, recargar }) {
       {r.vigilante.conectado && r.vigilante.estado === 'bloqueado' && <Aviso tipo="alerta" titulo="El vigilante está bloqueado"
         accion={r.vigilante.corrida_id && <a className="boton" href={`#/corrida/${r.vigilante.corrida_id}`}>Ver la corrida</a>}>
         {r.vigilante.motivo || 'No informó el motivo; está en su registro.'} Revísalo y, si quieres insistir, aprueba la corrida otra vez.</Aviso>}
-      {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} />}
+      {r.sobrante && <Sobrante s={r.sobrante} ahora={r.ahora} automatico={r.modo === 'automatico'} />}
       <div className="columnas">
         <div>
-          <Pedir recargar={recargar} />
+          <Pedir recargar={recargar} automatico={r.modo === 'automatico'} />
           {hay && <PorDecidir r={r} recargar={recargar} />}
           {r.bandeja.total > 0 && <section>
             <h2>Resultados por ver</h2>
@@ -34,11 +35,17 @@ export default function Inicio({ r, recargar }) {
             <h2>Corrida actual</h2>
             {r.corrida ? <Actual c={r.corrida} /> :
               <Vacio titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
-                Pídela arriba con tus palabras o créala a mano. No arranca hasta que la apruebes.</Vacio>}
+                Pídela arriba con tus palabras o créala a mano. {r.modo === 'automatico' ? 'Empieza sola: el modo Automático está encendido.' : 'No arranca hasta que la apruebes.'}</Vacio>}
           </section>
+          {r.espacios.some((e) => e.estado !== 'apagado') && <section>
+            <h2>Espacios</h2>
+            <ul className="lista">{r.espacios.filter((e) => e.estado !== 'apagado').map((e) => <li key={e.id} className="tarjeta">
+              <div className="fila arriba"><a className="titulo" href={`#/espacios/${e.id}`}>{e.nombre}</a><span className={`estado ${e.estado === 'pausa' ? 'e-pausada' : 'e-terminada'}`}>{EN_ESPACIO[e.estado]}</span></div>
+              <p className="tenue">{e.situacion}</p></li>)}</ul>
+          </section>}
           {r.fila.length > 0 && <section>
             <h2>En la fila</h2>
-            <p className="tenue">Ya las aprobaste. Empiezan solas, una tras otra.</p>
+            <p className="tenue">Ya están aprobadas. Empiezan solas, una tras otra.</p>
             <ol className="lista">{r.fila.map((c) => <li key={c.id} className="tarjeta"><div className="fila arriba">
               <a className="titulo" href={`#/corrida/${c.id}`}>{c.objetivo}</a><Estado de="en_fila" /></div></li>)}</ol>
           </section>}
@@ -54,7 +61,7 @@ export default function Inicio({ r, recargar }) {
 const ocultoHasta = () => { try { return Number(localStorage.getItem('aviso_oculto_hasta')) || 0 } catch { return 0 } }
 const recortar = (t) => t.length > 90 ? `${t.slice(0, 89)}…` : t
 
-function Sobrante({ s, ahora }) {
+function Sobrante({ s, ahora, automatico }) {
   const [hasta, setHasta] = useState(ocultoHasta)
   if (ahora < hasta) return null
   const ocultar = () => {
@@ -70,7 +77,7 @@ function Sobrante({ s, ahora }) {
         {s.corridas.length > 0 && <ul>{s.corridas.map((c) => <li key={c.id}>
           <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo)}</a>{' '}
           <span className="tenue">{c.accion === 'aprobar' ? 'por aprobar' : `para repetir: te sirvió`}</span></li>)}</ul>}
-        <p>Nada arranca sin que lo apruebes.</p>
+        {!automatico && <p>Nada arranca sin que lo apruebes.</p>}
       </div>
       <button onClick={ocultar}>Ahora no</button>
     </div>
