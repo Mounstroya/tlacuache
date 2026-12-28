@@ -4,7 +4,8 @@ Description=Vigilante de agentes
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=600
-StartLimitBurst=5
+# Cuenta también los reinicios a mano. Si se llega: systemctl reset-failed agentes-vigilante
+StartLimitBurst=10
 
 [Service]
 Type=simple
@@ -40,7 +41,8 @@ InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd
 RestrictSUIDSGID=yes
 # Segunda capa de red (la primera es red.py): metadatos de la nube y redes privadas. Si el servidor
 # de agentes está en una de estas redes, agregar su dirección con IPAddressAllow=. Con Docker en el mismo
-# equipo hace falta siempre: el puerto publicado se traduce a la IP interna del contenedor antes de este filtro.
+# equipo es la SUBRED del contenedor: el puerto publicado se traduce a su IP interna antes de este filtro.
+# instalar_panel.sh ya lo deja en agentes-vigilante.service.d/servidor.conf.
 IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10
 LockPersonality=yes
 # No agregar RestrictNamespaces, ProtectKernelTunables, ProtectKernelLogs ni ProtectProc:

@@ -720,6 +720,16 @@ def mostrar_uso(cfg):
     return 0 if u["confiable"] else 1
 
 
+AYUDA_APPARMOR = ". AppArmor lo impide en este equipo: ve «Ubuntu 24.04» en vigilante/README.md"
+
+
+def apparmor_limita(ruta="/proc/sys/kernel/apparmor_restrict_unprivileged_userns"):
+    try:
+        return Path(ruta).read_text().strip() == "1"
+    except OSError:
+        return False
+
+
 def revisar(cfg):
     """Comprobaciones sin tokens. La parte de aislamiento abre un sandbox igual al de las tareas."""
     mal = 0
@@ -768,7 +778,8 @@ def revisar(cfg):
                                              str(prueba))
         except OSError as e:
             rc, sal = 1, str(e)
-        linea(rc == 0 and "ESCRIBE\n" in sal, "bwrap arranca y deja escribir en la carpeta de trabajo")
+        linea(rc == 0 and "ESCRIBE\n" in sal, "bwrap arranca y deja escribir en la carpeta de trabajo"
+              + (AYUDA_APPARMOR if rc and apparmor_limita() else ""))
         linea("VISIBLE" not in sal and "ESCRIBE_USR" not in sal, "home ajenos, Docker, repos, topes y token ocultos "
               + sal.replace("\n", " ").strip())
         linea("SIN_RED" in sal, "el sandbox no tiene red propia")

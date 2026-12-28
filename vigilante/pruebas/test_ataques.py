@@ -801,6 +801,20 @@ class Instalacion(unittest.TestCase):
         copiados = {x[:-3] for x in ("vigilante.py" + lista).split() if x.endswith(".py")}
         self.assertEqual(copiados, usados)
 
+    def test_el_ejemplo_sirve_recien_instalado(self):
+        ejemplo = json.loads((RAIZ / "config.ejemplo.json").read_text(encoding="utf-8"))
+        compose = (RAIZ.parent / "servidor" / "compose.yaml").read_text(encoding="utf-8")
+        puerto = compose.split("${PUERTO:-", 1)[1].split("}", 1)[0]
+        self.assertEqual(ejemplo["servidor_url"], "http://127.0.0.1:" + puerto)
+        self.assertEqual(ejemplo["repos"], {})      # uno inventado hace que «revisar» marque FALTA
+
+    def test_aviso_de_apparmor(self):
+        with base.tempfile.TemporaryDirectory() as d:
+            for texto, limita in (("1\n", True), ("0\n", False)):
+                Path(d, "x").write_text(texto)
+                self.assertIs(vig.apparmor_limita(str(Path(d, "x"))), limita)
+            self.assertIs(vig.apparmor_limita(str(Path(d, "no_existe"))), False)
+
     def test_comandos_git_disfrazados(self):
         ejemplo = json.loads((RAIZ / "config.ejemplo.json").read_text(encoding="utf-8"))
         for c in ("/usr/bin/git push", "git --no-pager push *", "git -c x=y status", "git push\n", " "):

@@ -28,7 +28,9 @@ hacer() {
 }
 
 [ "$APLICAR" = 0 ] || [ "$(id -u)" = 0 ] || { echo "Para --aplicar hace falta root" >&2; exit 1; }
-for p in python3 git bwrap; do command -v "$p" >/dev/null || { echo "Falta el programa $p" >&2; exit 1; }; done
+for p in python3 git bwrap; do
+  command -v "$p" >/dev/null || { echo "Falta el programa $p. En Debian y Ubuntu: sudo apt install python3 git bubblewrap socat" >&2; exit 1; }
+done
 command -v socat >/dev/null || echo "Aviso: falta socat; las tareas con Bash se rechazarán hasta instalarlo."
 
 # 1. Usuario de sistema, sin contraseña y sin terminal de entrada.
@@ -74,11 +76,11 @@ fi
 hacer install -o root -g root -m 0644 "$AQUI/instalacion/agentes-vigilante.service" /etc/systemd/system/agentes-vigilante.service
 hacer systemctl daemon-reload
 
+[ "$APLICAR" = 1 ] || { echo; echo "No se cambió nada. Para hacerlo, repite con --aplicar."; exit 0; }
 cat <<FIN
 
-Falta hacer a mano (ver README.md):
-  1. Escribir el token en $AJUSTES/vigilante.token y revisar $AJUSTES/config.local.json
-  2. Montar los repos permitidos con: systemctl edit agentes-vigilante
-  3. Iniciar sesión en Claude como $USUARIO
-  4. Ejecutar «revisar» y solo entonces activar el servicio
+Listo. Falta (ver README.md):
+  1. Panel y token: ./instalar_panel.sh
+  2. Iniciar sesión en Claude como $USUARIO
+  3. Ejecutar «uso» y «revisar», y solo entonces activar el servicio
 FIN

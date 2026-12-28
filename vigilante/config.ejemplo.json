@@ -1,5 +1,5 @@
 {
-  "servidor_url": "http://127.0.0.1:8080",
+  "servidor_url": "http://127.0.0.1:8710",
   "archivo_token": "/etc/agentes/vigilante.token",
   "archivo_topes": "/etc/agentes/topes.json",
   "carpeta_datos": "/var/lib/agentes/datos",
@@ -15,8 +15,6 @@
   "limpieza": {"dias": 14, "trabajo_mb": 5120, "registros_mb": 512},
   "disco_libre_min_mb": 2048,
   "rutas_solo_lectura": [],
-  "repos": {
-    "mi-proyecto": {"ruta": "/srv/agentes/origenes/mi-proyecto.git", "rama": "main"}
-  },
+  "repos": {},
   "identidad_git": {"nombre": "Agente", "correo": "agente@localhost"}
 }
