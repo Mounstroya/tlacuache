@@ -45,5 +45,17 @@
       "programador": "Haz solo la mejora elegida, con su prueba. Si no quedó clara o es grande, termina como bloqueado.",
       "revisor": "Revisa los resultados anteriores de esta corrida contra el objetivo. Da prioridad a promesas sin respaldo en ventas y video; después, a las pruebas del cambio."
     }
+  },
+  "consultoria": {
+    "objetivo": "Conseguir conversaciones de venta de [PRODUCTO] con [TIPO DE EMPRESA] en [ZONA]. Funciones confirmadas: [LISTA]. Acción final: [CONTACTO].",
+    "encargos": {
+      "directora": "Elige una sola apuesta para conseguir esas conversaciones y di qué debe cumplir cada entrega para servir.",
+      "prospectos": "Encuentra 5 empresas con una señal concreta de que lo necesitan y el contacto que ellas publican.",
+      "buscador": "Di qué busca ese público cuando quiere comprar y qué página falta para contestarle.",
+      "numeros": "Compara 3 precios publicados de opciones parecidas y propón la prueba más barata.",
+      "mensajes": "Escribe un mensaje y un seguimiento para cada empresa que encontró Prospectos.",
+      "creativo": "Prepara un guion de 25 segundos con el problema que más se repite en esas empresas.",
+      "cliente_dificil": "Contesta como el comprador de esas empresas a los mensajes y al guion."
+    }
   }
 }

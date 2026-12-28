@@ -1,0 +1,15 @@
+{
+  "nombre": "Conseguir clientes",
+  "objetivo": "Conseguir [NÚMERO] conversaciones de venta de [PRODUCTO] con [TIPO DE EMPRESA] en [ZONA] antes de [FECHA].",
+  "contexto": "Qué se vende: [PRODUCTO, en dos frases].\nFunciones confirmadas: [LISTA].\nPrecios que se pueden decir: [LISTA o «ninguno»].\nQuién ya compró y por qué: [CASOS, sin nombres].\nSitio y redes: [DIRECCIONES].\nQué ya se intentó y qué pasó: [LISTA].\nQué no se debe decir ni ofrecer: [LISTA].\nCómo contesta la persona a un interesado: [MEDIO Y HORARIO].",
+  "repo": null,
+  "coordinador": "directora",
+  "equipo": ["prospectos", "buscador", "numeros", "mensajes", "creativo"],
+  "critico": "cliente_dificil",
+  "limites": {
+    "rondas_dia": 4,
+    "tareas_dia": 24,
+    "max_encargos": 4,
+    "pausa_minutos": 30
+  }
+}

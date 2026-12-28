@@ -3,6 +3,7 @@
 - `ejemplos/`: un agente por archivo, con los mismos campos que acepta `previsualizar` de tipo `agente`.
 - `perfiles/`: un perfil por archivo, con los campos de `previsualizar` de tipo `perfil`. El orden es el orden de trabajo.
 - `perfiles/tareas_iniciales.json`: objetivo y encargos sugeridos por perfil. Cambia lo que va entre corchetes. `requiere_repo` dice qué agentes necesitan uno.
+- `espacios/`: un espacio de ejemplo, con los campos de `previsualizar` de tipo `espacio`. Llena los corchetes antes de cargarlo.
 - `tareas_ejemplo/`: tareas chicas con productos ficticios. `encargo` es para el agente; `comprobar` es para ti, no se lo pases al Revisor porque trae las respuestas.
 
 ## Cargarlos
@@ -11,6 +12,21 @@ El servidor empieza con su propia versión, más breve. Estos archivos no se car
 > Lee agentes/ejemplos/vendedor.json, previsualízalo como agente y muéstrame los cambios antes de aplicarlos.
 
 Carga primero los agentes y después los perfiles. Pasa el contenido del archivo sin agregar campos. La skill `/tlacuache` no lee archivos: esto se pide aparte.
+
+## El equipo de Consultoría
+Siete agentes con opiniones encontradas, pensados para un espacio:
+
+| Agente | Qué defiende |
+|---|---|
+| Directora | Decide una sola apuesta por ronda y corta lo que no vende |
+| Prospectos | Pocas empresas, con una razón para comprar y el contacto que ellas publican |
+| Mensajes | Textos cortos que no servirían para otra empresa |
+| Creativo | Guiones, imágenes y carruseles con una idea que se recuerde |
+| Buscador | Lo que escribe en el buscador quien ya quiere comprar, y la página que falta |
+| Números | Qué conviene pagar, qué no y cómo probarlo barato |
+| Cliente difícil | Contesta como comprador escéptico; no edita |
+
+Prospectos, Buscador y Números usan WebSearch y WebFetch, así que cargarlos pide tu contraseña en el panel. Carga los siete, después el perfil y al final el espacio. Lo de tu negocio va en `contexto`, no en los agentes.
 
 ## Adaptarlos
 - Lo de cada corrida (producto, público, tono, cantidad) va en el objetivo o el encargo, no en el agente.

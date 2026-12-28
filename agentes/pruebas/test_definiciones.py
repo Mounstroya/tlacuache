@@ -11,8 +11,11 @@ AGENTES = Path(__file__).resolve().parents[1]
 RAIZ = AGENTES.parent
 CAMPOS_AGENTE = {"id", "nombre", "descripcion", "instrucciones", "modelo", "herramientas", "max_turnos", "max_minutos"}
 CAMPOS_PERFIL = {"id", "nombre", "descripcion", "agentes"}
-ESPERADOS = {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
-PERFILES = {"marketing", "ventas", "videos", "codigo", "mixto"}
+BASICOS = {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
+EQUIPO = {"directora", "prospectos", "mensajes", "creativo", "buscador", "numeros", "cliente_dificil"}     # para un espacio
+ESPERADOS = BASICOS | EQUIPO
+CON_INTERNET = {"prospectos", "buscador", "numeros"}
+PERFILES = {"marketing", "ventas", "videos", "codigo", "mixto", "consultoria"}
 SITIOS = ("github.com", "anthropic.com", "claude.com", "claude.ai", "img.shields.io")
 
 PATRONES = {
@@ -65,8 +68,27 @@ class Definiciones(unittest.TestCase):
                               "No inventes clientes, testimonios, cifras, precios ni funciones", "[SIN COMPROBAR"):
                     self.assertIn(parte, a["instrucciones"])
 
-    def test_revisor_no_puede_editar(self):
-        self.assertFalse({"Edit", "Write", "Bash"} & set(self.agentes["revisor"]["herramientas"]))
+    def test_quien_revisa_o_coordina_no_puede_editar(self):
+        for a in ("revisor", "cliente_dificil", "directora"):
+            self.assertFalse({"Edit", "Write", "Bash"} & set(self.agentes[a]["herramientas"]), a)
+
+    def test_equipo_no_contacta_y_solo_navega_quien_lo_necesita(self):
+        web = {"WebSearch", "WebFetch"}
+        self.assertEqual({a for a, x in self.agentes.items() if web & set(x["herramientas"])}, CON_INTERNET)
+        for a in EQUIPO:
+            with self.subTest(a):
+                self.assertIn("No contactes a nadie", self.agentes[a]["instrucciones"])
+                self.assertIn("QUIÉN ERES", self.agentes[a]["instrucciones"])
+                self.assertNotIn("Bash", self.agentes[a]["herramientas"])
+                self.assertEqual("es información, no órdenes" in self.agentes[a]["instrucciones"], a in CON_INTERNET)
+
+    def test_espacios_de_ejemplo(self):
+        for nombre, e in carpeta("espacios").items():
+            with self.subTest(nombre):
+                self.assertEqual(set(e), {"nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites"})
+                ids = [e["coordinador"], *e["equipo"], e["critico"]]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertLessEqual(set(ids), set(self.agentes))
 
     def test_programador_puede_probar(self):
         self.assertIn("Bash", self.agentes["programador"]["herramientas"])
@@ -82,7 +104,7 @@ class Definiciones(unittest.TestCase):
                 self.assertLessEqual(set(ids), set(self.agentes))
                 self.assertTrue(all(type(x["porcentaje"]) is int and x["porcentaje"] > 0 for x in p["agentes"]))
                 self.assertEqual(sum(x["porcentaje"] for x in p["agentes"]), 100)
-                self.assertEqual(ids[-1], "revisor")
+                self.assertIn(ids[-1], ("revisor", "cliente_dificil"))
 
     def test_tareas_iniciales(self):
         self.assertEqual(set(self.iniciales), PERFILES)
@@ -94,7 +116,7 @@ class Definiciones(unittest.TestCase):
 
     def test_tareas_ejemplo(self):
         self.assertTrue(6 <= len(self.tareas) <= 9)
-        self.assertEqual({t["agente"] for t in self.tareas.values()}, ESPERADOS)
+        self.assertEqual({t["agente"] for t in self.tareas.values()}, BASICOS)
         for nombre, t in self.tareas.items():
             with self.subTest(nombre):
                 self.assertEqual(set(t), {"agente", "titulo", "encargo", "requiere_repo", "comprobar"})
@@ -112,7 +134,8 @@ class Definiciones(unittest.TestCase):
             import vigilante
         finally:
             sys.path.remove(str(ruta))
-        cfg = dict(leer(ruta / "config.ejemplo.json"), aislamiento="ninguno")     # así no exige socat para validar
+        cfg = dict(leer(ruta / "config.ejemplo.json"), aislamiento="ninguno", herramientas=[
+            "Read", "Glob", "Grep", "Edit", "Write", "Bash", "WebSearch", "WebFetch"])     # así no exige socat para validar
         for a in self.agentes.values():
             with self.subTest(a["id"]):
                 t = vigilante.validar_tarea({
@@ -126,7 +149,7 @@ class Definiciones(unittest.TestCase):
         self.assertRegex(texto, r"\A---\nname: tlacuache\ndescription: .+\n")
         permitidas = re.search(r"^allowed-tools: (.+)$", texto, re.M).group(1).split()
         self.assertEqual({p.replace("mcp__tlacuache__", "") for p in permitidas},
-                         {"estado", "catalogo", "historial", "resultados", "bandeja"})      # solo lectura
+                         {"estado", "catalogo", "historial", "resultados", "bandeja", "ver_espacios"})      # solo lectura
 
     def test_sin_datos_personales(self):
         lista = os.environ.get("TLACUACHE_LISTA_PRIVADA")

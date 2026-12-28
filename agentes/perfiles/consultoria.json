@@ -1,0 +1,35 @@
+{
+  "id": "consultoria",
+  "nombre": "Consultoría",
+  "descripcion": "Un equipo con opiniones distintas para conseguir clientes. Pensado para un espacio que trabaja por rondas.",
+  "agentes": [
+    {
+      "agente": "directora",
+      "porcentaje": 10
+    },
+    {
+      "agente": "prospectos",
+      "porcentaje": 20
+    },
+    {
+      "agente": "buscador",
+      "porcentaje": 15
+    },
+    {
+      "agente": "numeros",
+      "porcentaje": 15
+    },
+    {
+      "agente": "mensajes",
+      "porcentaje": 15
+    },
+    {
+      "agente": "creativo",
+      "porcentaje": 15
+    },
+    {
+      "agente": "cliente_dificil",
+      "porcentaje": 10
+    }
+  ]
+}
