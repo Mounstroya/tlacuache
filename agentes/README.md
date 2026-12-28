@@ -7,7 +7,7 @@
 - `tareas_ejemplo/`: tareas chicas con productos ficticios. `encargo` es para el agente; `comprobar` es para ti, no se lo pases al Revisor porque trae las respuestas.
 
 ## Cargarlos
-El servidor empieza con su propia versión, más breve. Estos archivos no se cargan solos. Con el MCP administrador conectado, pide a Claude Code:
+El servidor ya trae estos agentes y perfiles desde la primera vez. Si cambias un archivo después, no se carga solo. Con el MCP administrador conectado, pide a Claude Code:
 
 > Lee agentes/ejemplos/vendedor.json, previsualízalo como agente y muéstrame los cambios antes de aplicarlos.
 
@@ -26,7 +26,7 @@ Siete agentes con opiniones encontradas, pensados para un espacio:
 | Números | Qué conviene pagar, qué no y cómo probarlo barato |
 | Cliente difícil | Contesta como comprador escéptico; no edita |
 
-Prospectos, Buscador y Números usan WebSearch y WebFetch, así que cargarlos pide tu contraseña en el panel. Carga los siete, después el perfil y al final el espacio. Lo de tu negocio va en `contexto`, no en los agentes.
+Los siete y su perfil ya vienen cargados; solo falta el espacio, con los corchetes llenos. Prospectos, Buscador y Números usan WebSearch y WebFetch: agrégalos a `herramientas` en `config.local.json` del vigilante y reinícialo, o el espacio no enciende. Lo de tu negocio va en `contexto`, no en los agentes.
 
 ## Adaptarlos
 - Lo de cada corrida (producto, público, tono, cantidad) va en el objetivo o el encargo, no en el agente.

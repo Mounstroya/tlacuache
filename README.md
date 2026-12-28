@@ -56,7 +56,7 @@ Un espacio reúne a varios agentes con opiniones distintas para un mismo objetiv
 - **Le escribes** cuando quieras y lo toma en cuenta en la ronda siguiente.
 - **No publica ni contacta a nadie.** Todo llega a tu bandeja.
 
-Requiere `automatico_permitido: true` en el archivo de topes del equipo. Un ejemplo para llenar está en [agentes/espacios](agentes/espacios/consultoria.json).
+Requiere `"automatico_permitido": true` en `/etc/agentes/topes.json`. El equipo de Consultoría además navega: agrega `"WebSearch"` y `"WebFetch"` a `herramientas` en `/etc/agentes/config.local.json` y ejecuta `sudo systemctl restart agentes-vigilante`. Un ejemplo para llenar está en [agentes/espacios](agentes/espacios/consultoria.json).
 
 ## Modo Automático
 Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se enciende en Ajustes con tu contraseña, también requiere `automatico_permitido` y se apaga con un toque. Aflojar un límite, los permisos que pida un agente y encender un espacio se siguen preguntando.
@@ -85,40 +85,79 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 - Es un proyecto independiente, sin relación con Anthropic.
 
 ## Requisitos
-- Linux con systemd, root para instalar, Python 3.8 o posterior, `git` y `bwrap`.
-- `socat` para los agentes que usan terminal, como Programador.
-- Docker con Compose para el servidor.
-- Claude Code y una suscripción que lo incluya.
+- Linux con systemd y un usuario con `sudo`.
+- Docker con Compose, y que tu usuario pueda usarlo.
+- Claude Code instalado y una suscripción que lo incluya.
+- Python 3.8 o posterior y estos programas. En Debian y Ubuntu:
+  ```sh
+  sudo apt install git python3 bubblewrap socat
+  ```
+  `socat` solo lo usan los agentes con terminal, como Programador.
 
 ## Instalación
-1. **Servidor.** Sigue [servidor/README.md](servidor/README.md): compila, crea la contraseña y los tokens, y enciéndelo. No lo expongas a internet; usa el mismo equipo o tu VPN.
-2. **Vigilante.** Sigue [vigilante/README.md](vigilante/README.md). El instalador muestra lo que haría y solo aplica con `--aplicar`:
+Panel y vigilante en el mismo equipo. Ejecuta todo desde la carpeta del proyecto.
+
+1. **Descarga y compila el panel.**
    ```sh
-   sudo vigilante/instalacion/instalar.sh --claude "$(command -v claude)"
+   git clone https://github.com/Mounstroya/tlacuache.git && cd tlacuache
+   docker build --target final -t tlacuache-servidor:local servidor
    ```
-   Guarda el token del vigilante, revisa `config.local.json` e inicia sesión en Claude con el usuario `agentes`.
-3. **Comprueba antes de activar el servicio.** Ejecuta `uso` y `revisar` como indica el README del vigilante. No sigas si `revisar` marca algo como FALTA. Si no vas a usar terminal, la única excepción es `socat`.
-4. **Conecta la skill.** Agrega el MCP administrador con el nombre `tlacuache` (el comando está en el README del servidor) y copia la skill:
+2. **Instala el vigilante.** Sin `--aplicar` solo muestra lo que haría. Crea el usuario `agentes`; todavía no arranca nada.
    ```sh
-   mkdir -p ~/.claude/skills
-   cp -r comando/tlacuache ~/.claude/skills/
+   sudo vigilante/instalacion/instalar.sh --claude "$(command -v claude)" --aplicar
    ```
-   El token de administrador permite proponer y detener corridas: guárdalo como una contraseña y no lo subas a un repo.
-5. **Opcional:** instala el panel en tu celular y activa los avisos. Necesita HTTPS; el [README del servidor](servidor/README.md) explica cómo.
-6. **Opcional:** carga los agentes detallados con [agentes/README.md](agentes/README.md). El servidor ya trae una versión breve.
+3. **Enciende el panel.** Te pide una contraseña nueva, crea los tokens, elige una red libre para Docker y conecta al vigilante. Solo se abre desde este equipo; para entrar también desde el celular, agrega la IP de tu VPN: `./instalar_panel.sh IP`. No lo expongas a internet.
+   ```sh
+   ./instalar_panel.sh
+   ```
+4. **Inicia sesión en Claude** con el usuario `agentes`.
+   ```sh
+   sudo -u agentes env HOME=/var/lib/agentes CLAUDE_CONFIG_DIR=/var/lib/agentes/claude /opt/agentes/bin/claude auth login
+   ```
+5. **Comprueba y activa.** `uso` debe decir `"confiable": true`. No sigas si `revisar` marca algo como FALTA; la única excepción es `socat`, si no vas a usar terminal.
+   ```sh
+   cd /
+   sudo -u agentes python3 -I /opt/agentes/vigilante/lanzar.py uso --config /etc/agentes/config.local.json
+   sudo -u agentes python3 -I /opt/agentes/vigilante/lanzar.py revisar --config /etc/agentes/config.local.json
+   sudo systemctl enable --now agentes-vigilante
+   cd -
+   ```
+   Abre la dirección que te dio el paso 3. En unos segundos debe decir «Vigilante conectado».
+6. **Conecta Claude Code** para usar `/tlacuache`. `TOKEN_ADMIN` está en `servidor/.env`: permite proponer y detener corridas, así que cuídalo como una contraseña.
+   ```sh
+   claude mcp add --scope user --transport http tlacuache http://127.0.0.1:8710/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
+   mkdir -p ~/.claude/skills && cp -r comando/tlacuache ~/.claude/skills/
+   ```
+
+Los agentes, perfiles y el equipo de Consultoría ya vienen cargados. Para dar acceso a un repo, ajustar la configuración o resolver una falla, ve [vigilante/README.md](vigilante/README.md). Para instalar el panel a mano, usarlo como app en el celular o respaldar, [servidor/README.md](servidor/README.md).
 
 ## Primer uso
-1. En Claude Code escribe `/tlacuache estado`. El vigilante debe aparecer conectado y la lectura del uso, vigente.
+1. Abre Claude Code de nuevo y escribe `/tlacuache estado`. El vigilante debe aparecer conectado y la lectura del uso, vigente.
 2. Escribe `/tlacuache encender` y elige solo **Vendedor** al 100%, sin repo.
 3. Usa de encargo el de [01_tres_publicaciones.json](agentes/tareas_ejemplo/01_tres_publicaciones.json), que trata de un producto ficticio.
 4. Revisa la propuesta y apruébala en el panel. Quédate presente en tus primeras corridas; el modo Automático viene apagado.
 5. Compara la entrega con la lista `comprobar` de ese archivo y contesta si te sirvió.
 6. Prueba `/tlacuache apagar` y confirma que se detiene. Para volver a encender, quita el STOP en el panel.
 
+## Detener y desinstalar
+- **Parar a los agentes:** STOP en el panel o `/tlacuache apagar`.
+- **Apagar todo sin borrar:** `sudo systemctl disable --now agentes-vigilante` y, en `servidor/`, `docker compose down`.
+- **Desinstalar.** Borra también corridas, entregas y la sesión de Claude del usuario `agentes`; guarda antes lo que quieras de `/var/lib/agentes/datos/entregas`.
+  ```sh
+  sudo systemctl disable --now agentes-vigilante
+  sudo rm -rf /etc/systemd/system/agentes-vigilante.service /etc/systemd/system/agentes-vigilante.service.d
+  sudo systemctl daemon-reload
+  sudo userdel agentes
+  sudo rm -rf /opt/agentes /etc/agentes /var/lib/agentes /srv/agentes
+  (cd servidor && docker compose down -v && rm .env)
+  docker image rm tlacuache-servidor:local
+  claude mcp remove --scope user tlacuache; rm -r ~/.claude/skills/tlacuache
+  ```
+
 ## Pruebas
 ```sh
 python3 agentes/pruebas/test_definiciones.py
-cd vigilante && python3 -m unittest pruebas.test_vigilante
+(cd vigilante && python3 -m unittest pruebas.test_vigilante)
 ```
 Las del servidor corren en un contenedor: ver su README. Las que unen todo están en [pruebas_integracion](pruebas_integracion/README.md). Ninguna gasta tokens.
 

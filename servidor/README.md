@@ -6,9 +6,10 @@ Quien ejecuta las tareas es el *vigilante*, un servicio aparte en el equipo.
 
 Versión 1: modo Manual, Aviso o Automático, espacios y un agente a la vez.
 
-## Instalación
+## Instalación a mano
 
-Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
+El camino corto está en el [README principal](../README.md#instalación): `instalar_panel.sh` hace los pasos 2 a 6. Aquí van uno por uno,
+desde esta carpeta. Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
 
 1. Compila la imagen:
 
@@ -23,7 +24,8 @@ Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
    docker run --rm -it tlacuache-servidor:local python -m app.preparar
    ```
 
-   El segundo comando pide la contraseña del panel (mínimo 12 caracteres) e imprime tres líneas. Pégalas en `.env`.
+   El segundo comando pide la contraseña del panel (mínimo 12 caracteres) e imprime tres líneas. Pégalas en `.env`, en lugar de
+   las tres vacías.
 
 3. Pon en `SUBRED` una red privada que no aparezca en `ip route`.
 4. Decide desde dónde se abre. Vacío, solo desde el mismo equipo. Para entrar desde el celular usa la IP de tu red
@@ -32,10 +34,14 @@ Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
 
    ```sh
    docker compose up -d
-   docker compose ps      # debe decir healthy
+   docker compose ps      # en medio minuto debe decir healthy
    ```
 
-6. En la configuración del vigilante pon `TOKEN_VIGILANTE` y, en `servidor_url`, la IP y el puerto elegidos.
+6. Conecta al vigilante, ya instalado: escribe `TOKEN_VIGILANTE` en `/etc/agentes/vigilante.token` y, en `servidor_url` de
+   `/etc/agentes/config.local.json`, la IP y el puerto elegidos. Su servicio bloquea las redes privadas: permite tu `SUBRED`
+   como dice [su README](../vigilante/README.md#si-algo-falla).
+
+Para una segunda instalación en el mismo equipo cambia `IMAGEN`, `COMPOSE_PROJECT_NAME`, `PUERTO` y `SUBRED` en `.env`.
 
 Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. Si usas HTTPS, pon `COOKIE_SEGURA=1`.
 
@@ -128,7 +134,7 @@ Se crea apagado. **Encender** pide tu contraseña y es tu aprobación para todas
 ### MCP administrador
 
 ```sh
-claude mcp add --transport http tlacuache http://IP:PUERTO/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
+claude mcp add --scope user --transport http tlacuache http://IP:PUERTO/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
 ```
 
 Puede ver el estado y la bandeja, proponer y repetir corridas, guardar tu respuesta, marcar publicaciones como programadas,

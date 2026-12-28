@@ -4,7 +4,49 @@ Lee el uso del plan de Claude, pide una tarea a la vez al servidor, la ejecuta a
 
 Derivado de [leftover](https://github.com/iampreetdave-max/leftover) (MIT). El original está en `leftover_original.py` y su licencia en `LICENSE.leftover`.
 
-## Uso
+## Instalación
+Los pasos están en el [README principal](../README.md#instalación). `instalar.sh` sin `--aplicar` muestra lo que haría; se puede repetir y no pisa tu configuración. Para actualizar el programa o `claude`, repítelo con `--aplicar` y reinicia el servicio.
+
+| Qué | Dónde |
+|---|---|
+| Configuración y topes duros | `/etc/agentes/config.local.json` y `/etc/agentes/topes.json` |
+| Datos, entregas y registro | `/var/lib/agentes/datos` |
+| Programa y copia de `claude` | `/opt/agentes` |
+
+Un cambio en `config.local.json` necesita `sudo systemctl restart agentes-vigilante`; uno en `topes.json`, no.
+
+### Dar acceso a un repo
+1. En `config.local.json`: `"repos": {"mi-proyecto": {"ruta": "/srv/agentes/origenes/mi-proyecto.git", "rama": "main"}}`.
+2. Ejecuta `sudo systemctl edit agentes-vigilante` y monta solo su carpeta `.git`:
+   ```
+   [Service]
+   BindReadOnlyPaths=/ruta/al/repo/.git:/srv/agentes/origenes/mi-proyecto.git
+   ```
+3. Reinicia el servicio y agrega el repo en Ajustes del panel con el mismo nombre.
+
+`revisar` corre fuera del servicio: marcará ese repo como FALTA aunque esté bien montado.
+
+### Si algo falla
+Mira `journalctl -u agentes-vigilante -n 30`.
+- **«Connection refused»:** `servidor_url` no coincide con la IP y el puerto del panel.
+- **«timed out»:** el servicio bloquea las redes privadas. Con `sudo systemctl edit agentes-vigilante` agrega, bajo `[Service]`, `IPAddressAllow=` con la `SUBRED` del panel, o con su IP si está en otro equipo. `instalar_panel.sh` ya lo hace.
+- **«start-limit-hit»:** se reinició muchas veces en 10 minutos. `sudo systemctl reset-failed agentes-vigilante` y vuelve a iniciarlo.
+- **Ubuntu 24.04 o posterior, bwrap FALTA:** AppArmor no deja que `bwrap` cree su aislamiento. Este permiso, [el que documenta Claude Code](https://code.claude.com/docs/en/sandbox-troubleshooting), lo abre solo para ese programa:
+  ```sh
+  sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+  abi <abi/4.0>,
+  include <tunables/global>
+
+  profile bwrap /usr/bin/bwrap flags=(unconfined) {
+    userns,
+    include if exists <local/bwrap>
+  }
+  EOF
+  sudo systemctl reload apparmor
+  ```
+
+## Uso sin instalar
+Para desarrollo, desde esta carpeta:
 ```
 cp config.ejemplo.json config.local.json     # y ajustar rutas
 cp topes.ejemplo.json topes.json
@@ -58,12 +100,4 @@ En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`,
 Para revisar una entrega de código, desde el repo original:
 ```
 git fetch /ruta/entregas/12/entrega.bundle agente/12:revisar-12
-```
-
-## Instalación (sin activar)
-`sudo instalacion/instalar.sh --claude RUTA` muestra lo que haría; con `--aplicar` lo hace. Se puede repetir.
-
-Inicio de sesión del usuario nuevo, después de instalar:
-```
-sudo -u agentes env HOME=/var/lib/agentes CLAUDE_CONFIG_DIR=/var/lib/agentes/claude /opt/agentes/bin/claude auth login
 ```
