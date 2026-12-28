@@ -2,7 +2,8 @@
 """Imita a claude dentro del aislamiento. No usa red salvo el MCP de la tarea y no gasta nada.
 
 El uso sale de guion.json (junto a este archivo, se relee siempre). Lo que hace cada tarea viene en su
-encargo, en una línea «@@ [[paso, dato...], ...]». La sesión se guarda en CLAUDE_CONFIG_DIR, como la real.
+encargo, en una línea «@@ [[paso, dato...], ...]». En la ronda de un espacio viene de equipo.json: {agente: {ronda: pasos}}.
+La sesión se guarda en CLAUDE_CONFIG_DIR, como la real.
 """
 import json
 import os
@@ -152,6 +153,11 @@ limites()
 di(type="assistant", message={"id": "m1", "usage": {"input_tokens": 10, "output_tokens": 5}})
 marca = next((l[3:] for l in entrada.splitlines() if l.startswith("@@ ")), "[]")
 pasos = json.loads(marca)
+if os.path.exists(os.path.join(AQUI, "equipo.json")):     # quién es y en qué ronda va, como lo sabe un agente real: leyéndolo
+    yo = next(l for l in entrada.splitlines() if l.endswith(" ← eres tú"))[2:].split(":")[0]
+    ronda = next(l for l in entrada.splitlines() if l.startswith("OBJETIVO DEL ESPACIO")).split("RONDA ")[1]
+    with open(os.path.join(AQUI, "equipo.json")) as f:
+        pasos = json.load(f)[yo].get(ronda, [])
 while E["hechos"] < len(pasos):
     paso, dato = pasos[E["hechos"]][0], pasos[E["hechos"]][1:]
     D.setdefault("pasos", []).append(paso)

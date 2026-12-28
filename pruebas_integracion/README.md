@@ -6,8 +6,8 @@ Hace falta Linux con `bwrap`, `git`, Python 3.8 y Docker con Compose. Con Playwr
 
 ```sh
 python3 escenarios.py compilar   # una vez, y cada vez que cambie servidor/
-python3 escenarios.py 4          # un escenario; cada uno tarda menos de un minuto
-python3 escenarios.py todos      # uno tras otro, unos 4 minutos
+python3 escenarios.py 4          # un escenario; cada uno tarda cerca de un minuto; el 11, dos
+python3 escenarios.py todos      # uno tras otro, unos 8 minutos
 ```
 
 | | Qué comprueba |
@@ -21,9 +21,14 @@ python3 escenarios.py todos      # uno tras otro, unos 4 minutos
 | 7 | Las seis herramientas del MCP desde dentro del aislamiento, y que no haya otra salida |
 | 8 | En Manual nada arranca sin aprobación |
 | 9 | Modelo o herramienta que el equipo no acepta: se rechaza al crear o espera, sin contar fallas |
+| 10 | Espacio: tres rondas completas sin aprobarlas, con reparto, crítico, archivos de la ronda anterior y mensaje de la persona |
+| 11 | Espacio: tope de 5 horas a media ronda y entre rondas; espera y continúa al reiniciarse |
+| 12 | Espacio: STOP a media ronda; quitarlo no lo enciende |
+| 13 | Espacio: dos rondas vacías, descanso hasta mañana y continuación |
+| 14 | Modo Automático: se enciende con contraseña, corre lo propuesto y el equipo puede retirarle el permiso |
 
 - `entorno.py` levanta y baja todo; `claude_falso.py` hace los pasos escritos en el encargo; `lanzador.py` arranca el vigilante con esperas más cortas (latido de 1.5 s en vez de 10).
-- Los escenarios 3, 5, 6 y 8 modifican la base del contenedor de prueba para adelantar el reloj o fingir un servidor alterado.
+- Los escenarios 3, 5, 6, 8 y del 10 al 13 modifican la base del contenedor de prueba para adelantar el reloj o fingir un servidor alterado.
 - Todo se llama `tlacuache-prueba*`, escucha en `127.0.0.1` y usa la subred `10.90.62.0/24`. Si está ocupada, se detiene; se cambia con `TLACUACHE_PRUEBA_SUBRED`.
 - Al terminar se borran contenedor, red, volumen y carpeta temporal. Con `TLACUACHE_PRUEBA_CONSERVAR=1` queda la carpeta.
 - Si se mata con SIGKILL, puede quedar el contenedor: `docker rm -f tlacuache-prueba-servidor-1`, `docker network rm tlacuache-prueba_red` y `docker volume rm tlacuache-prueba_datos`.

@@ -2,7 +2,7 @@
 """Escenarios de punta a punta: servidor real en contenedor + vigilante real con bwrap + claude falso.
 
   python3 escenarios.py compilar     una vez, y cada vez que cambie servidor/
-  python3 escenarios.py 1            un escenario (1 a 9)
+  python3 escenarios.py 1            un escenario (1 a 14)
   python3 escenarios.py todos
 """
 import json
@@ -17,13 +17,14 @@ AGENTE = ["dejar_nota", "entregar", "leer_notas", "pedir_aprobacion", "reportar_
 
 
 class Base(unittest.TestCase):
-    con_vigilante = True
+    con_vigilante, automatico, config = True, False, {}
 
     def setUp(self):
         self.e = e = Entorno()
         self.addCleanup(self.cerrar)
+        e.automatico = self.automatico
         e.servidor()
-        e.preparar_vigilante()
+        e.preparar_vigilante(**self.config)
         if self.con_vigilante:
             e.vigilante()
 
@@ -204,7 +205,7 @@ class Escenario4(Base):
         # a media tarea la ventana de 5 horas llega al tope, y se reinicia unos segundos después
         e.guion(cinco=85, reinicia_cinco=time.time() + 14)
         e.esperar(lambda: not e.vivos(tid), 12, "que la tarea se pause por el tope")
-        c = self.espera_visible(cid, "tope de 80% en 5 horas")
+        c = self.espera_visible(cid, "ventana de 5 horas pasó de 70%")
         self.assertIn(c["estado"], ("aprobada", "corriendo"))
         self.assertEqual(c["tareas"][0]["estado"], "pausada")
         e.seguir()
@@ -344,11 +345,9 @@ class Escenario8(Base):
         otra = e.admin("proponer_corrida", objetivo="Desde el MCP", perfil="codigo", agentes=[{"agente": "vendedor", "porcentaje": 100}])
         self.assertEqual(otra["estado"], "propuesta")
         self.nada()
-        # ni pidiendo la tarea con el token del vigilante, ni con mala contraseña, ni sin CSRF, ni por MCP
+        # ni pidiendo la tarea con el token del vigilante, ni sin CSRF, ni por MCP (en el panel basta la sesión)
         vig = {"Authorization": "Bearer " + e.secretos["TOKEN_VIGILANTE"]}
         self.assertIsNone(e.http("POST", "/api/vigilante/tareas/siguiente", {"corrida_id": cid}, **vig))
-        self.rechaza(403, e.panel, "POST", "/corridas/{}/aprobar".format(cid), clave="otra-clave-cualquiera")
-        self.rechaza(403, e.panel, "POST", "/corridas/{}/aprobar".format(cid))
         self.rechaza(403, e.http, "POST", "/api/panel/corridas/{}/aprobar".format(cid), {"clave": CLAVE})
         self.rechaza("MCP", e.admin, "aprobar", corrida_id=cid)
         self.rechaza(409, e.reanudar, cid)
@@ -371,7 +370,7 @@ class Escenario9(Base):
         e = self.e
         acepta = e.panel("GET", "/resumen")["vigilante"]["acepta"]
         self.assertEqual(acepta, {"modelos": ["haiku", "sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"],
-                                  "repos": ["proyecto-ficticio"]})
+                                  "repos": ["proyecto-ficticio"], "espacios": True})
         m = self.rechaza(422, e.proponer, {"programador": 100})
         self.assertIn("no acepta la herramienta Bash de «Programador»", m)
         self.assertIn("Bash", self.rechaza("MCP", e.admin, "proponer_corrida", objetivo="x", perfil="codigo"))
@@ -395,6 +394,205 @@ class Escenario9(Base):
         e.config()
         e.vigilante()
         self.assertEqual(e.esperar_estado(cid, "terminada", "fallida")["estado"], "terminada")
+
+
+def entrega(resultado, **k):
+    return ["mcp", "entregar", dict(k, resultado=resultado)]
+
+
+def reparte(*agentes, **k):
+    return entrega("Ronda repartida", encargos=[{"agente": a, "encargo": "Encargo para " + a} for a in agentes], **k)
+
+
+def idea(titulo):
+    return {"tipo": "idea", "titulo": titulo, "detalle": "Detalle ficticio"}
+
+
+class DeEspacio(Base):
+    automatico = True
+    config = {"herramientas": ["Read", "Glob", "Grep", "Edit", "Write", "WebSearch", "WebFetch"]}
+
+    def encendido(self, **k):
+        """Crea el espacio como Claude, por MCP, y lo enciende como la persona, en el panel."""
+        e = self.e
+        cambio = dict({"nombre": "Prueba", "objetivo": "Vender cajas ficticias", "coordinador": "directora", "critico": "cliente_dificil",
+                       "equipo": ["prospectos", "mensajes"]}, **k)
+        r = e.admin("aplicar", codigo=e.admin("previsualizar", tipo="espacio", cambio=cambio)["codigo"])
+        self.eid = r["espacio_id"]
+        self.rechaza("MCP", e.admin, "encender_espacio", espacio_id=self.eid)
+        time.sleep(4)
+        self.assertEqual((self.ver()["estado"], self.rondas()), ("apagado", []))
+        self.encender()
+
+    def encender(self):
+        self.rechaza(403, self.e.panel, "POST", "/espacios/{}/encender".format(self.eid), version=self.ver()["version"])
+        self.e.panel("POST", "/espacios/{}/encender".format(self.eid), clave=CLAVE, version=self.ver()["version"])
+
+    def ver(self):
+        return self.e.panel("GET", "/espacios/{}".format(self.eid))
+
+    def rondas(self):
+        return sorted((c for c in self.e.panel("GET", "/corridas?limite=20") if c["origen"] == "espacio"), key=lambda c: c["id"])
+
+    def ronda(self, n, limite=50, estado="terminada"):
+        """La ronda n cuando ya cerró, con sus tareas por agente."""
+        c = self.e.esperar(lambda: (lambda r: len(r) >= n and r[n - 1]["estado"] == estado and r[n - 1])(self.rondas()), limite,
+                           "que la ronda {} quede {}".format(n, estado))
+        return c, {t["agente"]: t for t in self.e.corrida(c["id"])["tareas"]}
+
+    def descansar(self):
+        """Adelanta el reloj de la pausa entre rondas."""
+        self.e.sql("UPDATE corridas SET terminada=terminada-7200 WHERE espacio_id=?", self.eid)
+
+
+class Escenario10(DeEspacio):
+    """Tres rondas completas sin aprobar ninguna: reparto, crítico, memoria, archivos y mensaje de la persona."""
+
+    def test(self):
+        e = self.e
+        e.equipo(directora={"1": [reparte("prospectos", "mensajes", tablero="Apuesta uno")],
+                            "2": [["previas"], reparte("mensajes", tablero="Apuesta dos")], "3": [reparte("prospectos")]},
+                 prospectos={"1": [["escribe", "prospectos.md", "Taller ficticio"], ["mcp", "dejar_nota", {"texto": "Empieza por el taller", "para": "mensajes"}],
+                                   entrega("Un taller", archivos=["prospectos.md"], hallazgos=[idea("Taller")])],
+                             "3": [entrega("Otro", hallazgos=[idea("Otro taller")])]},
+                 mensajes={"1": [["previas"], entrega("Un mensaje", hallazgos=[idea("Mensaje uno")])],
+                           "2": [["previas"], entrega("Mejorado", hallazgos=[idea("Mensaje dos")])]},
+                 cliente_dificil={n: [entrega("Crítica de la ronda " + n)] for n in "123"})
+        self.encendido()
+        c1, t = self.ronda(1)
+        self.assertEqual(self.entregadas(c1["id"]), [t[a]["titulo"] for a in ("directora", "prospectos", "mensajes", "cliente_dificil")])
+        s = e.sesion(t["mensajes"]["id"])
+        archivo = "{}/prospectos.md".format(t["prospectos"]["id"])
+        self.assertEqual((s["diario"]["previas"][archivo], s["diario"]["escribir_previas"][archivo]), ("Taller ficticio", "OSError"))
+        self.assertIn("> Encargo para mensajes", s["entrada"])
+        self.assertIn("> Empieza por el taller", s["entrada"])
+        self.assertEqual(json.loads(json.dumps(self.ver()["tablero"])), "Apuesta uno")
+        # la persona contesta entre rondas
+        h = {x["titulo"]: x["id"] for x in e.panel("GET", "/bandeja?espacio={}".format(self.eid))}
+        self.assertEqual(set(h), {"Taller", "Mensaje uno"})
+        e.panel("POST", "/bandeja/{}".format(h["Mensaje uno"]), accion="descartar", nota="Muy largo")
+        e.panel("POST", "/espacios/{}/mensajes".format(self.eid), texto="Solo talleres de Puebla")
+        time.sleep(4)
+        self.assertEqual(len(self.rondas()), 1)     # respeta la pausa
+        self.descansar()
+        c2, t2 = self.ronda(2)
+        s = e.sesion(t2["directora"]["id"])
+        for x in ("\nSolo talleres de Puebla", "> Apuesta uno", "> Crítica de la ronda 1", "> - Mensaje uno · nota: Muy largo"):
+            self.assertIn(x, s["entrada"])
+        self.assertIn("Taller ficticio", s["diario"]["previas"].values())       # archivos de la ronda anterior
+        self.assertEqual(set(t2), {"directora", "mensajes", "cliente_dificil"})
+        self.descansar()
+        c3, t3 = self.ronda(3)
+        self.assertEqual((set(t3), self.ver()["estado"], self.ver()["rondas"]), ({"directora", "prospectos", "cliente_dificil"}, "encendido", 3))
+        self.assertEqual([x for x in e.panel("GET", "/resumen")["propuestas"]], [])
+        # lo demás sigue pidiendo aprobación
+        cid = e.proponer({"vendedor": 100})
+        time.sleep(4)
+        self.assertEqual(e.corrida(cid)["estado"], "propuesta")
+
+
+class Escenario11(DeEspacio):
+    """Tope de 5 horas a media ronda y entre rondas: espera y continúa solo al reiniciarse la ventana."""
+
+    def test(self):
+        e = self.e
+        e.equipo(directora={n: [reparte("mensajes")] for n in "12"},
+                 mensajes={"1": [["espera", "seguir"], entrega("Uno", hallazgos=[idea("Uno")])], "2": [entrega("Dos", hallazgos=[idea("Dos")])]},
+                 cliente_dificil={})
+        self.encendido()
+        tid = e.esperar(lambda: self.rondas() and [t["id"] for t in e.corrida(self.rondas()[0]["id"])["tareas"] if t["agente"] == "mensajes"], 30, "el reparto")[0]
+        e.en_paso(tid)
+        e.guion(cinco=85, reinicia_cinco=time.time() + 14)
+        e.esperar(lambda: not e.vivos(tid), 12, "que la tarea se pause por el tope")
+        e.esperar(lambda: "5 horas" in self.ver()["situacion"], 10, "el motivo en el espacio")
+        e.seguir()
+        t = self.ronda(1)[1]
+        self.assertEqual((e.sesion(tid)["lanzamientos"], t["mensajes"]["error"]), (2, None))        # la misma sesión, sin contar falla
+        # entre rondas: con la ventana casi llena no nace la siguiente. Sin corrida se relee cada 180 s; así, cada 18
+        topes = json.loads((e.tmp / "topes.json").read_text())
+        (e.tmp / "topes.json").write_text(json.dumps(dict(topes, lectura_max_segundos=30)))
+        e.guion(cinco=79, reinicia_cinco=time.time() + 70)
+        e.esperar(lambda: e.panel("GET", "/resumen")["uso"]["cinco_horas"]["usado"] == 79, 30, "la lectura nueva")
+        self.descansar()
+        e.esperar(lambda: "ventana de 5 horas" in self.ver()["situacion"], 55, "el motivo en el espacio")
+        self.assertEqual(len(self.rondas()), 1)
+        self.ronda(2, limite=100)
+        tipos = [x["tipo"] for c in self.rondas() for x in e.corrida(c["id"])["eventos"]]
+        self.assertEqual(self.ver()["estado"], "encendido")
+        self.assertFalse([x for x in tipos if "fallida" in x or x == "tarea_error"], tipos)
+
+
+class Escenario12(DeEspacio):
+    """STOP a media ronda: corta, apaga el espacio y quitarlo no lo enciende."""
+
+    def test(self):
+        e = self.e
+        e.equipo(directora={"1": [["espera", "seguir"]], "2": [reparte("mensajes")]}, mensajes={"2": [entrega("Uno", hallazgos=[idea("Uno")])]},
+                 cliente_dificil={})
+        self.encendido()
+        tid = e.esperar(lambda: self.rondas() and e.corrida(self.rondas()[0]["id"])["tareas"], 20, "la ronda")[0]["id"]
+        e.en_paso(tid)
+        e.panel("POST", "/stop", motivo="prueba")
+        e.esperar(lambda: not e.vivos(tid), 15, "que se cierre la tarea")
+        self.assertEqual((self.ver()["estado"], self.rondas()[0]["estado"]), ("apagado", "detenida"))
+        self.rechaza(409, e.panel, "POST", "/espacios/{}/encender".format(self.eid), clave=CLAVE, version=self.ver()["version"])
+        e.panel("POST", "/stop/quitar", clave=CLAVE)
+        time.sleep(5)
+        self.assertEqual((self.ver()["estado"], len(self.rondas())), ("apagado", 1))
+        self.encender()
+        self.ronda(2)
+        self.assertEqual(self.rondas()[0]["estado"], "detenida")
+
+
+class Escenario13(DeEspacio):
+    """Dos rondas vacías: descansa hasta mañana y continúa solo."""
+
+    def test(self):
+        e = self.e
+        e.equipo(directora={"1": [reparte()], "2": [reparte("mensajes")], "3": [reparte("mensajes")]},
+                 mensajes={"2": [entrega("Nada nuevo")], "3": [entrega("Ya", hallazgos=[idea("Nueva")])]}, cliente_dificil={})
+        self.encendido()
+        self.assertEqual(set(self.ronda(1)[1]), {"directora"})      # sin encargos no gasta en el crítico
+        self.descansar()
+        self.ronda(2)
+        v = self.ver()
+        self.assertEqual(v["estado"], "pausa")
+        self.assertGreater(v["pausa_hasta"], time.time())
+        self.descansar()
+        time.sleep(5)
+        self.assertEqual(len(self.rondas()), 2)
+        e.sql("UPDATE espacios SET pausa_hasta=1")
+        self.ronda(3)
+        self.assertEqual(self.ver()["estado"], "encendido")
+
+
+class Escenario14(DeEspacio):
+    """Modo Automático: se enciende con contraseña, corre lo propuesto sin aprobarlo y se apaga con un toque."""
+
+    def test(self):
+        e = self.e
+        encender = dict(tipo="modo", cambio={"modo": "automatico"})
+        vieja = e.proponer({"vendedor": 100})
+        self.assertIn("aprueba y empieza solo", self.rechaza(403, e.panel, "POST", "/configuracion", **encender))
+        e.panel("POST", "/configuracion", clave=CLAVE, **encender)
+        cids = [e.admin("proponer_corrida", objetivo="Prueba {}".format(n), perfil="codigo", agentes=[{"agente": "vendedor", "porcentaje": 100}])
+                for n in (1, 2)]
+        self.assertEqual({c["estado"] for c in cids}, {"aprobada"})
+        for c in cids:
+            c = e.esperar_estado(c["corrida_id"], "terminada", "fallida", limite=30)
+            self.assertEqual((c["estado"], c["config"]["modo"]), ("terminada", "automatico"))
+        self.assertEqual(e.corrida(vieja)["estado"], "propuesta")
+        # el equipo retira el permiso: ni el servidor la aprueba ni el vigilante la aceptaría
+        topes = json.loads((e.tmp / "topes.json").read_text())
+        (e.tmp / "topes.json").write_text(json.dumps(dict(topes, automatico_permitido=False)))
+        e.esperar(lambda: not e.panel("GET", "/resumen")["topes"]["automatico_permitido"], 10, "los topes nuevos")
+        c = e.admin("proponer_corrida", objetivo="Prueba 3", perfil="codigo", agentes=[{"agente": "vendedor", "porcentaje": 100}])["corrida_id"]
+        time.sleep(4)
+        self.assertEqual(e.corrida(c)["estado"], "propuesta")
+        e.panel("POST", "/configuracion", tipo="modo", cambio={"modo": "manual"})
+        (e.tmp / "topes.json").write_text(json.dumps(topes))
+        time.sleep(4)
+        self.assertEqual((e.corrida(c)["estado"], len(e.lanzadas())), ("propuesta", 2))
 
 
 if __name__ == "__main__":

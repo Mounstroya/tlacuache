@@ -59,6 +59,8 @@ class Respuesta(Exception):
 
 
 class Entorno:
+    automatico = False
+
     def __init__(self):
         self.candado = open(os.path.join(tempfile.gettempdir(), "tlacuache-prueba-{}.lock".format(os.getuid())), "w")
         fcntl.flock(self.candado, fcntl.LOCK_EX)      # un escenario a la vez: comparten subred y proyecto
@@ -120,7 +122,7 @@ class Entorno:
         (self.tmp / "repo" / "saludo.py").write_text("def saludo():\n    return 'hola'\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "Primer commit")
-        (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+        (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, automatico_permitido=self.automatico)))
         (self.tmp / "token").write_text(self.secretos["TOKEN_VIGILANTE"])
         (self.tmp / "token").chmod(0o600)
         self.config(**config)
@@ -227,6 +229,12 @@ class Entorno:
         r = self.tmp / "bin" / "guion.json"
         r.with_suffix(".tmp").write_text(json.dumps(dict(k, cinco=cinco, semana=semana)))
         os.replace(str(r.with_suffix(".tmp")), str(r))
+
+    def equipo(self, **agentes):
+        """Lo que hará cada agente de un espacio: {agente: {ronda: [pasos]}}."""
+        r = self.tmp / "bin" / "equipo.json"
+        r.with_suffix(".nuevo").write_text(json.dumps(agentes))
+        os.replace(str(r.with_suffix(".nuevo")), str(r))
 
     def seguir(self, nombre="seguir"):
         (self.tmp / "bin" / nombre).touch()

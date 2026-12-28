@@ -36,16 +36,30 @@ Para quien trabaja por su cuenta, paga un plan de Claude y no siempre lo aprovec
 | Revisor | Errores con su ubicación y gravedad; no edita |
 | Producto | Plan de una página con recomendación |
 
-Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Puedes cambiarlos: [agentes/README.md](agentes/README.md).
+Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Hay además un equipo de Consultoría para los espacios. Puedes cambiarlos: [agentes/README.md](agentes/README.md).
 
 ## Cómo funciona
 ![Propones, apruebas, trabajan y revisas](docs/como-funciona.png)
 
 1. Propones una corrida: objetivo, agentes, porcentajes, reserva, horario y comunicación.
-2. La apruebas en el panel.
+2. La apruebas en el panel. Si quieres, un [espacio](#espacios-un-equipo-que-sigue-solo) o el [modo Automático](#modo-automático) siguen sin preguntarte cada vez.
 3. El vigilante lee tu uso. Si hay margen, pide una tarea y la ejecuta.
 4. Al llegar a un tope, detiene la tarea y guarda la sesión.
 5. Revisas cada resultado en una tarjeta: lo usas, lo mandas arreglar o lo descartas. Nada se publica ni se integra solo.
+
+## Espacios: un equipo que sigue solo
+Un espacio reúne a varios agentes con opiniones distintas para un mismo objetivo. En cada ronda, quien coordina decide y reparte, los demás trabajan y se escriben, y un crítico contesta como comprador difícil. En la siguiente leen qué usaste y qué descartaste.
+
+- **Lo enciendes una vez**, en el panel y con tu contraseña. No pide permiso en cada ronda. Si cambia el objetivo, un límite o un agente, se apaga hasta que lo revises.
+- **Sigue tus topes.** Si se llena la ventana de 5 horas, espera y continúa. También tiene un máximo de rondas y tareas por día.
+- **Descansa** hasta el día siguiente si dos rondas no dejan nada nuevo, y te avisa una vez.
+- **Le escribes** cuando quieras y lo toma en cuenta en la ronda siguiente.
+- **No publica ni contacta a nadie.** Todo llega a tu bandeja.
+
+Requiere `automatico_permitido: true` en el archivo de topes del equipo. Un ejemplo para llenar está en [agentes/espacios](agentes/espacios/consultoria.json).
+
+## Modo Automático
+Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se enciende en Ajustes con tu contraseña, también requiere `automatico_permitido` y se apaga con un toque. Aflojar un límite, los permisos que pida un agente y encender un espacio se siguen preguntando.
 
 ## Protecciones y sus límites
 ![Reserva, STOP, aislamiento y aprobación](docs/protecciones.png)
@@ -58,7 +72,8 @@ Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Puedes
 | Topes duros en un archivo del equipo, fuera del panel | Quien tenga root en el equipo puede cambiarlos |
 | Usuario sin sudo ni Docker, y cada tarea dentro de `bwrap` | La red no está cortada: Claude la necesita para la API y el MCP. El agente puede leer lo que haya en su copia del repo |
 | Copia del repo sin remoto; entrega en una rama | La copia incluye el historial: si ahí hay claves, el agente podría verlas |
-| Lista cerrada de herramientas; aprobar solo se puede en el panel, con tu sesión | «No inventar» y «no enviar» también son instrucciones: siempre revisa el resultado |
+| Quien navega en internet no recibe repos ni lo que salió de ellos, y no llega a tu red | WebFetch puede sacar datos en la dirección de una página: no pongas claves ni datos de clientes en el contexto |
+| Lista cerrada de herramientas; aprobar, o encender un espacio o el modo Automático, solo se puede en el panel | «No inventar» y «no enviar» también son instrucciones: siempre revisa el resultado |
 | STOP desde el panel, la skill o un archivo | La tarea puede tardar unos 60 segundos en cerrar |
 
 Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por cuenta, donde también cuenta tu propio uso. Deciden si un agente recibe otra tarea; no cortan la que está en curso.
