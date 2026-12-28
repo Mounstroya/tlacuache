@@ -140,7 +140,7 @@ def aceptadas(cfg):
     sin_bash = cfg["aislamiento"] == "bwrap" and not shutil.which("socat")
     return {"modelos": list(cfg["modelos"]),
             "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
-            "repos": list(cfg["repos"])}
+            "repos": list(cfg["repos"]), "espacios": True}      # sabe montar archivos de rondas anteriores
 
 
 def leer_token(ruta):

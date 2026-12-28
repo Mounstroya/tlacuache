@@ -143,6 +143,9 @@ def ajustes_claude(cfg, herramientas):
     if cfg["carpeta_claude"]:       # «//» es ruta absoluta; con «**/» solo valdría dentro del trabajo
         a["permissions"]["deny"] += ["Read(/{}/.credentials.json)".format(cfg["carpeta_claude"]),
                                      "Edit(/{}/**)".format(cfg["carpeta_claude"])]
+    if "WebFetch" in herramientas:      # el proxy ya niega la red interna; los puertos del propio sandbox no pasan por él
+        a["permissions"]["deny"] += ["WebFetch(domain:{})".format(d) for d in dict.fromkeys(
+            ("localhost", "127.0.0.1", urlsplit(cfg["servidor_url"]).hostname))]
     if "Bash" in herramientas:
         a["sandbox"] = {
             "enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,

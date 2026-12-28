@@ -251,7 +251,7 @@ class Contrato(Banco):
         for socat, h in ((None, ["Read"]), ("/usr/bin/socat", ["Read", "Bash"])):
             with mock.patch.object(configuracion.shutil, "which", return_value=socat):
                 self.assertEqual(self.v.armar_latido()["acepta"],
-                                 {"modelos": ["haiku"], "herramientas": h, "repos": ["demo"]})  # sin rutas
+                                 {"modelos": ["haiku"], "herramientas": h, "repos": ["demo"], "espacios": True})  # sin rutas
         self.v.cfg["repos"] = {}
         self.assertEqual(self.v.armar_latido()["acepta"]["repos"], [])
 

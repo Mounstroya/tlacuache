@@ -40,7 +40,7 @@ La tarea no tiene red: solo un `lo` vacío. `puente.py` une dos puertos internos
 - **Internet:** HTTPS hacia `dominios_claude`; con Bash, también `dominios_comandos`; con WebFetch, cualquier dirección pública.
 - **Nunca:** puertos del equipo, red local, VPN ni metadatos de la nube (169.254.169.254), aunque un dominio apunte ahí.
 
-Lo negado queda en `vigilante.log`. Es normal ver negada la telemetría de Claude Code. WebFetch permite sacar datos en la dirección de una página: conviene dejarlo apagado en tareas con código.
+Lo negado queda en `vigilante.log`. Es normal ver negada la telemetría de Claude Code. WebFetch permite sacar datos en la dirección de una página: conviene dejarlo apagado en tareas con código. Para usarlo, agrega `WebSearch` y `WebFetch` a `herramientas` en `config.local.json`.
 
 Limitaciones: la API de Claude recibe todo lo que el agente lee, y el proceso de claude tiene en su carpeta la sesión de la cuenta. `/usage` y git corren fuera del sandbox de red. La unidad agrega `IPAddressDeny` como segunda capa.
 
@@ -48,7 +48,7 @@ Limitaciones: la API de Claude recibe todo lo que el agente lee, y el proceso de
 La copia trae solo el último commit, sin historial, otras ramas ni stash, y los enlaces simbólicos quedan como texto. Si el repo guarda archivos con nombre de clave (`.env`, `*.pem`, `*.key`…), la tarea se rechaza. Para aceptar uno que no lo sea: `"permitir": ["ruta/exacta.pem"]` en ese repo.
 
 ### Entregas anteriores
-Las de tareas terminadas de la misma corrida aparecen en `previas/<tarea>/`, solo para leer. La corrida se comprueba con el registro local; si una es de otra corrida, la tarea se rechaza.
+Las de tareas terminadas de la misma corrida, y las de rondas anteriores del mismo espacio, aparecen en `previas/<tarea>/`, solo para leer. La corrida se comprueba con el registro local; si una es de otra corrida o de otro espacio, la tarea se rechaza. Una tarea con WebSearch o WebFetch no recibe las que salieron de un repo.
 
 ## Datos
 En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`, o archivos), `registros/` (flujo completo), `historial.jsonl` (uso antes y después de cada tarea), `buzon.json` (eventos sin entregar) y `estado.json`.
