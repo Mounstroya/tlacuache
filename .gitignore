@@ -9,3 +9,10 @@ config.local.*
 datos/
 servidor/capturas/
 notas/
+.env.*
+!.env.ejemplo
+*.token
+*.log
+compose.override.yaml
+.claude/
+CLAUDE.local.md

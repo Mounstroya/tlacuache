@@ -29,6 +29,6 @@ python3 escenarios.py todos      # uno tras otro, unos 8 minutos
 
 - `entorno.py` levanta y baja todo; `claude_falso.py` hace los pasos escritos en el encargo; `lanzador.py` arranca el vigilante con esperas más cortas (latido de 1.5 s en vez de 10).
 - Los escenarios 3, 5, 6, 8 y del 10 al 13 modifican la base del contenedor de prueba para adelantar el reloj o fingir un servidor alterado.
-- Todo se llama `tlacuache-prueba*`, escucha en `127.0.0.1` y usa la subred `10.90.62.0/24`. Si está ocupada, se detiene; se cambia con `TLACUACHE_PRUEBA_SUBRED`.
+- Todo se llama `tlacuache-prueba*`, escucha en `127.0.0.1` y usa la subred `10.213.62.0/24`. Si está ocupada, se detiene; se cambia con `TLACUACHE_PRUEBA_SUBRED`.
 - Al terminar se borran contenedor, red, volumen y carpeta temporal. Con `TLACUACHE_PRUEBA_CONSERVAR=1` queda la carpeta.
 - Si se mata con SIGKILL, puede quedar el contenedor: `docker rm -f tlacuache-prueba-servidor-1`, `docker network rm tlacuache-prueba_red` y `docker volume rm tlacuache-prueba_datos`.

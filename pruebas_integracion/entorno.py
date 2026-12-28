@@ -20,7 +20,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
 IMAGEN, PROYECTO = "tlacuache-prueba-servidor:local", "tlacuache-prueba"
-SUBRED = os.environ.get("TLACUACHE_PRUEBA_SUBRED", "10.90.62.0/24")
+SUBRED = os.environ.get("TLACUACHE_PRUEBA_SUBRED", "10.213.62.0/24")
 TOPES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60, "max_minutos": 45, "max_paralelo": 1,
          "automatico_permitido": False, "lectura_max_segundos": 300}
 CLAVE = "clave-ficticia-de-prueba"
