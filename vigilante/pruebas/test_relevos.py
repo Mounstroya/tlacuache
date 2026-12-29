@@ -122,6 +122,18 @@ class Repos(unittest.TestCase):
             relevos.abrir_repo(self.cfg, "p", self.tmp / "m.tgz", self.tmp / "r.git", "a" * 40)
 
 
+class Turnos(unittest.TestCase):
+    def test_al_interrumpir_vale_la_cuenta_de_mensajes(self):
+        import json
+        import proceso
+        for subtipo, esperado in (("error_during_execution", 2), ("success", 40), ("error_max_turns", 40)):
+            f = proceso.Flujo(["Read"], False)
+            for i in ("a", "a", "b"):       # el mismo mensaje llega en partes
+                f.linea(json.dumps({"type": "assistant", "message": {"id": i, "usage": {}}}))
+            f.linea(json.dumps({"type": "result", "subtype": subtipo, "num_turns": 40}))
+            self.assertEqual(f.turnos, esperado, subtipo)
+
+
 class Config(unittest.TestCase):
     def test_un_relevo_no_lleva_repos(self):
         base = {"servidor_url": "http://127.0.0.1:1", "archivo_token": "t", "archivo_topes": "p", "carpeta_datos": "d", "carpeta_claude": "c", "relevo": True}

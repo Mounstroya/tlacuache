@@ -362,5 +362,9 @@ class Flujo:
 
     @property
     def turnos(self):
-        return self._turnos_final if self._turnos_final is not None else sum(
-            1 for _, principal in self._mensajes.values() if principal)
+        """Al interrumpirla, Claude informa num_turns contado de otra forma, varias veces mayor. Con ese número la tarea
+        no podría retomarse, así que ahí vale la cuenta de mensajes."""
+        contados = sum(1 for _, principal in self._mensajes.values() if principal)
+        if self._turnos_final is None or contados and self.subtipo not in ("success", "error_max_turns"):
+            return contados
+        return self._turnos_final
