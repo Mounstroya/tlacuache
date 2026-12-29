@@ -241,9 +241,23 @@ main { padding: 18px max(14px, env(safe-area-inset-right)) calc(96px + env(safe-
 
 /* Bandeja */
 .hallazgo { display: flex; gap: var(--e3); padding: 16px 0; }
-.hallazgo h3 { margin: 5px 0 2px; }
-.hallazgo summary { min-height: 40px; }
-.hallazgo .texto { font-size: .9375rem; margin-top: var(--e1); }
+.hallazgo > .cuerpo { container-type: inline-size; }
+.hallazgo h3 { margin: var(--e2) 0 var(--e1); font-size: 1.0625rem; }
+.hallazgo .texto { font-size: .9375rem; margin-top: var(--e2); }
+.hallazgo .nota-estado { margin-top: var(--e2); }
+.que-es { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--e2); font-size: .875rem; }
+.que-es > b { flex: 1 1 60%; max-width: max-content; }
+.que-es .cuadro-icono { width: 32px; height: 32px; border-radius: 10px; }
+.que-es .etiqueta { flex: 0 1 auto; white-space: normal; }
+.origen { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--e3); }
+.hallazgo .consejo { margin-top: var(--e3); padding-top: var(--e3); border-top: 1px dashed var(--campo); font-weight: 650; }
+/* Cada botón lleva al lado, o debajo si no cabe, lo que pasa al tocarlo. */
+.respuestas { display: grid; gap: var(--e3); margin: var(--e3) 0 var(--e2); }
+.respuestas > li { display: grid; gap: var(--e1); }
+.respuestas button { width: 100%; }
+.respuestas p { color: var(--tenue); font-size: .875rem; line-height: 1.45; }
+@container (min-width: 520px) { .respuestas > li { grid-template-columns: 210px minmax(0, 1fr); gap: var(--e4); align-items: center; } }
+.tecnico > summary { color: var(--tenue); }
 blockquote { margin: 0 0 var(--e2); padding: 12px 14px; background: var(--marca-f); border-radius: 14px; }
 .filtros { display: flex; gap: 7px; overflow-x: auto; margin: 0 -14px 12px; padding: 4px 14px; scrollbar-width: none; }
 .filtros::-webkit-scrollbar { display: none; }
