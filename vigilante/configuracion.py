@@ -147,10 +147,11 @@ def cargar_config(ruta):
 def aceptadas(cfg):
     """Modelos, herramientas y repos (solo el nombre) que una tarea puede pedir hoy aquí; van en el latido."""
     sin_bash = cfg["aislamiento"] == "bwrap" and not shutil.which("socat")
+    compartidos = [n for n, r in cfg["repos"].items() if r.get("relevos")]
     return {"modelos": list(cfg["modelos"]),
             "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
-            "repos": [] if cfg["relevo"] else list(cfg["repos"]), "recibe_repos": cfg["relevo"],
-            "compartidos": [n for n, r in cfg["repos"].items() if r.get("relevos")], "espacios": True}      # sabe montar archivos de rondas anteriores
+            "repos": [] if cfg["relevo"] else list(cfg["repos"]), "espacios": True,
+            **({"recibe_repos": True} if cfg["relevo"] else {}), **({"compartidos": compartidos} if compartidos else {})}      # sabe montar archivos de rondas anteriores
 
 
 def leer_token(ruta):

@@ -56,7 +56,7 @@ def panel(ip, carpeta):
     secretos = dict(l.split("=", 1) for l in sal.splitlines() if "=" in l)
     (carpeta / "datos").mkdir()
     env = dict(os.environ, RUTA_DATOS=str(carpeta / "datos"), HOSTS_PERMITIDOS=ip, PYTHONUTF8="1", **secretos)
-    k = {"creationflags": 0x00000008 | 0x00000200 | 0x01000000} if os.name == "nt" else {"start_new_session": True}   # sigue al acabar este paso
+    k = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}   # sigue al acabar este paso
     with open(str(carpeta / "panel.log"), "w") as f:
         subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "servir"], cwd=str(RAIZ / "servidor"), env=env,
                          stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, **k)

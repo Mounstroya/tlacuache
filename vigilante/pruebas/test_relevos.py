@@ -130,7 +130,7 @@ class Config(unittest.TestCase):
             r = Path(t, "c.json")
             r.write_text(json.dumps(base))
             a = configuracion.aceptadas(configuracion.cargar_config(str(r)))
-            self.assertEqual((a["repos"], a["recibe_repos"], a["compartidos"]), ([], True, []))
+            self.assertEqual((a["repos"], a["recibe_repos"], "compartidos" in a), ([], True, False))
             r.write_text(json.dumps(dict(base, repos={"p": {"ruta": "/x"}})))
             with self.assertRaises(configuracion.ErrorConfiguracion):
                 configuracion.cargar_config(str(r))

@@ -7,7 +7,6 @@
 #     --automatico si|no    si puede trabajar sola en los espacios encendidos; sin esto, pregunta
 #     --sin-sesion          no abre el inicio de sesión de Claude ni activa el servicio
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")"
 CASA=/var/lib/agentes; AJUSTES=/etc/agentes; UNIDAD=/etc/systemd/system/agentes-vigilante.service.d
 CLAUDE=""; AUTOMATICO=""; SESION=1; ARCHIVO=""
 while [ $# -gt 0 ]; do
@@ -19,6 +18,9 @@ while [ $# -gt 0 ]; do
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
   esac
 done
+[ -z "$CLAUDE" ] || CLAUDE="$(readlink -f "$CLAUDE")"
+[ -z "$ARCHIVO" ] || ARCHIVO="$(readlink -f "$ARCHIVO")"
+cd "$(dirname "${BASH_SOURCE[0]}")"
 alto() { echo; echo "ALTO: $*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || alto "ejecútalo con sudo."
@@ -72,7 +74,7 @@ fi
 CODIGO="$CODIGO" AUTOMATICO="$AUTOMATICO" python3 -I - "$AJUSTES" <<'PY' || alto "no se guardó la configuración."
 import base64, ipaddress, json, os, re, socket, sys
 from urllib.parse import urlsplit
-d, codigo = sys.argv[1], re.sub(r"\s", "", os.environ["CODIGO"])
+d, codigo = sys.argv[1], re.sub(r"[^A-Za-z0-9+/_=-]", "", os.environ["CODIGO"])     # al pegarlo llegan espacios, saltos o marcas
 def leer(n):
     with open(os.path.join(d, n), encoding="utf-8") as f:
         return f.read()

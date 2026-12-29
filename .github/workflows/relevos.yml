@@ -59,7 +59,8 @@ jobs:
         run: |
           # También deja creado el Linux, que hace falta para saber por qué dirección ve a Windows.
           $c = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"url":"http://127.0.0.1:9","token":"' + 'x' * 40 + '"}'))
-          & .\windows\instalar.ps1 -Codigo $c -Automatico no -Claude pruebas_integracion\claude_falso.py
+          & .\windows\instalar.ps1 -Codigo $c -Automatico no -Claude pruebas_integracion\claude_falso.py *>&1 | Tee-Object -Variable sale
+          if ("$sale" -notmatch 'no se llega al panel') { throw 'no dijo el motivo' }
           if ($LASTEXITCODE -ne 1) { throw "debía detenerse, dio $LASTEXITCODE" }
           exit 0
       - name: Panel de prueba
