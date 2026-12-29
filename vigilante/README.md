@@ -5,7 +5,7 @@ Lee el uso del plan de Claude, pide tareas al servidor (una a la vez, o hasta `m
 Derivado de [leftover](https://github.com/iampreetdave-max/leftover) (MIT). El original está en `leftover_original.py` y su licencia en `LICENSE.leftover`.
 
 ## Instalación
-Los pasos están en el [README principal](../README.md#instalación). `instalar.sh` sin `--aplicar` muestra lo que haría; se puede repetir y no pisa tu configuración. Para actualizar el programa o `claude`, repítelo con `--aplicar` y reinicia el servicio.
+Los pasos están en el [README principal](../README.es.md#instalación). `instalar.sh` sin `--aplicar` muestra lo que haría; se puede repetir y no pisa tu configuración. Para actualizar el programa o `claude`, repítelo con `--aplicar` y reinicia el servicio.
 
 | Qué | Dónde |
 |---|---|
@@ -22,7 +22,7 @@ sudo python3 vigilante/instalacion/agregar_repo.py mi-proyecto --ruta /ruta/al/r
 ```
 Monta solo su carpeta `.git`, de solo lectura, y guarda la configuración anterior a un lado. Después reinicia el servicio y activa el repo en Ajustes del panel con el mismo nombre. Con `--github dueño/repo` los agentes parten de GitHub y sus ramas regresan por el [integrador](../integrador/README.md).
 
-Con `--relevos` ese repo también llega a tus [otras computadoras](../README.md#usar-varias-computadoras).
+Con `--relevos` ese repo también llega a tus [otras computadoras](../README.es.md#usar-varias-computadoras).
 
 `revisar` corre fuera del servicio: marcará ese repo como FALTA aunque esté bien montado.
 

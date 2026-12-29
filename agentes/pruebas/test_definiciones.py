@@ -156,7 +156,7 @@ class Definiciones(unittest.TestCase):
     def test_sin_datos_personales(self):
         lista = os.environ.get("TLACUACHE_LISTA_PRIVADA")
         privados = [x.strip() for x in Path(lista).read_text(encoding="utf-8").splitlines() if x.strip()] if lista else []
-        rutas = [RAIZ / "README.md"] + [r for c in (AGENTES, RAIZ / "comando") for r in c.rglob("*")
+        rutas = [RAIZ / "README.md", RAIZ / "README.es.md"] + [r for c in (AGENTES, RAIZ / "comando") for r in c.rglob("*")
                                         if r.is_file() and r.suffix in (".md", ".json", ".py")]
         for r in rutas:
             if r == Path(__file__).resolve():

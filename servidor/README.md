@@ -8,7 +8,7 @@ Versión 1: modo Manual, Aviso o Automático, espacios y un agente a la vez.
 
 ## Instalación a mano
 
-El camino corto está en el [README principal](../README.md#instalación): `instalar_panel.sh` hace los pasos 2 a 6. Aquí van uno por uno,
+El camino corto está en el [README principal](../README.es.md#instalación): `instalar_panel.sh` hace los pasos 2 a 6. Aquí van uno por uno,
 desde esta carpeta. Necesitas Docker con Compose. La imagen se compila en ARM64 o x86.
 
 1. Compila la imagen:
