@@ -4,17 +4,20 @@ from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
-from . import avisos, integrador_api, mcps, panel_api, relevos, vigilante_api
+from . import avisos, integrador_api, mcps, panel_api, relevos, textos, vigilante_api
 from .config import Config, desde_entorno
 from .db import Base
 from .negocio import ErrorNegocio
 from .seguridad import cerrar_sesiones_si_cambio_la_clave
 
 MAX_CUERPO = 2 * 1024 * 1024
+PANEL = "/api/panel/"
 CABECERAS = [
     (b"content-security-policy", b"default-src 'none'; script-src 'self'; style-src 'self'; "
      b"img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; "
@@ -47,13 +50,18 @@ class Borde:
         host = cab.get(b"host", b"").decode("latin-1").lower()
         nombre = host.rsplit(":", 1)[0] if not host.endswith("]") else host
         if nombre not in self.hosts:
-            return await JSONResponse({"detail": "Host no permitido. Agrégalo a HOSTS_PERMITIDOS."}, 400)(scope, receive, enviar)
+            return await JSONResponse(_error(ruta, "Host no permitido. Agrégalo a HOSTS_PERMITIDOS."), 400)(scope, receive, enviar)
         if scope["method"] not in ("GET", "HEAD", "OPTIONS"):
             largo = cab.get(b"content-length", b"")
             if b"transfer-encoding" in cab or (largo and (not largo.isdigit() or int(largo) > (
                     relevos.MAX_REPO if scope["method"] == "PUT" and relevos.SUBIDA.fullmatch(ruta) else MAX_CUERPO))):
-                return await JSONResponse({"detail": "La petición es demasiado grande."}, 413)(scope, receive, enviar)
+                return await JSONResponse(_error(ruta, "La petición es demasiado grande."), 413)(scope, receive, enviar)
         await self.mcp.get(ruta, self.app)(scope, receive, enviar)
+
+
+def _error(ruta, detalle, **mas):
+    """Los del panel llevan además `mensaje`, para mostrarlos en su idioma. Los del vigilante y el integrador no cambian."""
+    return textos.error(detalle, mas.get("clave")) if ruta.startswith(PANEL) else {"detail": detalle, **mas}
 
 
 def _archivo(ruta):
@@ -82,18 +90,23 @@ def crear_app(cfg: Config | None = None):
     app.state.cfg, app.state.base = cfg, base
 
     @app.exception_handler(ErrorNegocio)
-    async def negocio(_: Request, e: ErrorNegocio):
-        return JSONResponse({"detail": e.mensaje, "clave": e.clave}, e.codigo)
+    async def negocio(p: Request, e: ErrorNegocio):
+        return JSONResponse(_error(p.url.path, e.mensaje, clave=e.clave), e.codigo)
+
+    @app.exception_handler(HTTPException)
+    async def http(p: Request, e: HTTPException):
+        return JSONResponse(_error(p.url.path, e.detail), e.status_code, e.headers) if p.url.path.startswith(PANEL) \
+            else await http_exception_handler(p, e)
 
     @app.exception_handler(RequestValidationError)
-    async def validacion(_: Request, e: RequestValidationError):
+    async def validacion(p: Request, e: RequestValidationError):
         # Sin devolver los valores recibidos: podrían incluir una contraseña.
         campos = ", ".join(sorted({".".join(map(str, x["loc"][1:])) or "el contenido" for x in e.errors()[:5]}))
-        return JSONResponse({"detail": f"Hay datos que faltan o no son válidos: {campos}."}, 422)
+        return JSONResponse(_error(p.url.path, f"Hay datos que faltan o no son válidos: {campos}."), 422)
 
     @app.exception_handler(OverflowError)
-    async def desborde(_: Request, e: OverflowError):
-        return JSONResponse({"detail": "Un número está fuera de rango."}, 422)
+    async def desborde(p: Request, e: OverflowError):
+        return JSONResponse(_error(p.url.path, "Un número está fuera de rango."), 422)
 
     @app.get("/salud")
     def salud():

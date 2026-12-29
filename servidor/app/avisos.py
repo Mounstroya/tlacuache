@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import acciones, hallazgos, negocio as n
+from . import acciones, hallazgos, negocio as n, textos
 from .db import ahora, ajuste, guardar_ajuste
 
 log = logging.getLogger(__name__)
@@ -106,7 +106,7 @@ def _enviar(llave, contacto, disp, aviso):
 # ---------------------------------------------------------------- dispositivos
 def estado(con):
     return {"clave": b64(_punto(_llave(con).public_key())), "manana": manana(con), "dispositivos": [dict(d) for d in con.execute(
-        "SELECT id, nombre, creado, ultimo_ok, fallos FROM dispositivos ORDER BY id")]}
+        "SELECT id, nombre, creado, ultimo_ok, fallos, idioma FROM dispositivos ORDER BY id")]}
 
 
 def manana(con):
@@ -120,7 +120,19 @@ def guardar_manana(con, activo, hora):
     return manana(con)
 
 
-def suscribir(con, endpoint, p256dh, auth, nombre=""):
+def _idioma(idioma):
+    if idioma not in textos.IDIOMAS:
+        raise n.ErrorNegocio("Ese idioma no está disponible.", 422)
+    return idioma
+
+
+def poner_idioma(con, id_, idioma):
+    if not con.execute("UPDATE dispositivos SET idioma=? WHERE id=?", (_idioma(idioma), id_)).rowcount:
+        raise n.ErrorNegocio("Ese dispositivo no existe.", 404)
+
+
+def suscribir(con, endpoint, p256dh, auth, nombre="", idioma=None):
+    idioma = idioma and _idioma(idioma)
     u = urlsplit(endpoint)
     if len(endpoint) > 1000 or u.scheme != "https" or not SERVICIOS.fullmatch(u.netloc.lower()):
         raise n.ErrorNegocio("Ese navegador usa un servicio de avisos que no se reconoce.", 422)
@@ -131,9 +143,9 @@ def suscribir(con, endpoint, p256dh, auth, nombre=""):
         raise n.ErrorNegocio("La suscripción del navegador no es válida.", 422) from None
     if con.execute("SELECT COUNT(*) FROM dispositivos WHERE endpoint<>?", (endpoint,)).fetchone()[0] >= MAX_DISPOSITIVOS:
         raise n.ErrorNegocio(f"Ya hay {MAX_DISPOSITIVOS} dispositivos con avisos. Quita uno primero.")
-    con.execute("INSERT INTO dispositivos(endpoint,p256dh,auth,nombre,creado) VALUES(?,?,?,?,?) ON CONFLICT(endpoint) "
-                "DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, nombre=excluded.nombre, fallos=0",
-                (endpoint, p256dh, auth, " ".join(nombre.split())[:60] or "Dispositivo", ahora()))
+    con.execute("INSERT INTO dispositivos(endpoint,p256dh,auth,nombre,creado,idioma) VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) "
+                "DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, nombre=excluded.nombre, fallos=0, idioma=COALESCE(?,idioma)",
+                (endpoint, p256dh, auth, " ".join(nombre.split())[:60] or "Dispositivo", ahora(), idioma or "es", idioma))
     return con.execute("SELECT id FROM dispositivos WHERE endpoint=?", (endpoint,)).fetchone()["id"]
 
 
@@ -142,13 +154,13 @@ def quitar(con, id_):
 
 
 def mandar(base, cfg, avisos, solo=None):
-    """Manda cada aviso a cada dispositivo. Devuelve cuántos aceptó el servicio de push. No usa la base mientras envía."""
+    """Manda cada aviso a cada dispositivo, en su idioma. Devuelve cuántos aceptó el servicio de push. No usa la base mientras envía."""
     with base.escribir() as con:
         llave = _llave(con)
         disp = [dict(d) for d in con.execute("SELECT * FROM dispositivos WHERE ? IS NULL OR id=?", (solo, solo))]
     aceptados = 0
     for d in disp:
-        for aviso in avisos:
+        for aviso in (en_idioma(a, d["idioma"]) for a in avisos):
             codigo = _enviar(llave, cfg.contacto_avisos, d, aviso)
             if codigo in (0, 429) or codigo >= 500:     # falla pasajera: un intento más
                 time.sleep(1)
@@ -170,8 +182,24 @@ def mandar(base, cfg, avisos, solo=None):
 
 
 # ---------------------------------------------------------------- qué se avisa
-def _aviso(titulo, texto, ruta="", marca=None, **mas):
-    return {"titulo": titulo, "texto": texto, "ruta": ruta, "marca": marca or titulo, **mas}
+DECIDIR = ("aprobar", "rechazar", "aprobada", "aprobada_texto", "rechazada", "rechazada_texto", "no_aprobada", "no_rechazada",
+           "no_se_pudo", "sin_conexion", "abrela")
+
+
+def _aviso(que, ruta="", marca=None, decidir=None, **datos):
+    """Todavía sin idioma: cada dispositivo recibe `aviso.<que>` en el suyo."""
+    return {"que": que, "ruta": ruta, "marca": marca or que, "decidir": decidir, "datos": datos}
+
+
+def en_idioma(a, idioma):
+    """Lo que viaja al dispositivo. El service worker no tiene los catálogos: si se puede decidir ahí, lleva también sus frases."""
+    datos = {k: ", ".join(textos.t(idioma, clave, {"n": n_}) for clave, n_ in v) if isinstance(v, list) else v for k, v in a["datos"].items()}
+    r = {"titulo": textos.t(idioma, f"aviso.{a['que']}.titulo", datos), "texto": textos.t(idioma, f"aviso.{a['que']}.texto", datos),
+         "ruta": a["ruta"], "marca": a["marca"], "idioma": idioma}
+    if a["decidir"] is not None:
+        r["decidir"] = a["decidir"]
+        r["frases"] = {k: textos.t(idioma, f"aviso.decidir.{k}", {"corrida": a["decidir"]}) for k in DECIDIR}
+    return r
 
 
 def _de_evento(e):
@@ -180,24 +208,24 @@ def _de_evento(e):
     if e["espacio_id"] and e["tipo"].startswith("corrida_"):
         return None     # las rondas de un espacio no avisan una por una: solo si el espacio se pausa
     if e["tipo"] == "espacio_vacio":
-        return _aviso("Tu equipo descansa hasta mañana", "Dos rondas seguidas no dejaron nada nuevo.", "espacios", "espacio")
+        return _aviso("descansa", "espacios", "espacio")
     if e["tipo"] == "espacio_pausa":
-        return _aviso("Un espacio se detuvo", "Abre Tlacuache para ver qué pasó.", "espacios", "espacio")
+        return _aviso("espacio", "espacios", "espacio")
     if e["tipo"] == "corrida_terminada":
-        return _aviso(f"Terminó la corrida {c}", "Ya puedes ver y calificar los resultados.", ruta, ruta)
+        return _aviso("terminada", ruta, ruta, corrida=c)
     if e["tipo"] == "corrida_fallida":
-        return _aviso(f"La corrida {c} se detuvo", "Abre Tlacuache para ver qué pasó.", ruta, ruta)
+        return _aviso("fallida", ruta, ruta, corrida=c)
     if e["tipo"] == "corrida_creada" and e["actor"] != "panel" and e["texto"] == "Corrida propuesta" and e["corrida_estado"] == "propuesta":
-        return _aviso(f"Corrida {c} por aprobar", "No empieza hasta que la apruebes.", ruta, ruta, decidir=c)
+        return _aviso("por_aprobar", ruta, ruta, decidir=c, corrida=c)
     if e["tipo"] == "pedido":
-        return _aviso("Un agente necesita tu respuesta", f"Es sobre la corrida {c}.", "", f"pedido-{e['id']}")
+        return _aviso("pedido", "", f"pedido-{e['id']}", corrida=c)
     if e["tipo"] == "stop" and e["actor"] != "panel":
-        return _aviso("STOP puesto", "No se inicia nada hasta que lo quites.")
+        return _aviso("stop")
     return None
 
 
-def _cuantos(n_, uno, varios):
-    return f"{n_} {uno if n_ == 1 else varios}" if n_ else None
+def _cuantos(n_, que):
+    return (f"aviso.manana.{que}.{textos.plural(n_)}", n_) if n_ else None
 
 
 def _resumen(con, desde):
@@ -209,15 +237,11 @@ def _resumen(con, desde):
     descansa = con.execute("SELECT COUNT(*) FROM eventos WHERE tipo='espacio_vacio' AND creado>?", (desde,)).fetchone()[0]
     por_aprobar = con.execute("SELECT COUNT(*) FROM corridas WHERE estado='propuesta'").fetchone()[0]
     pedidos = con.execute("SELECT COUNT(*) FROM pedidos WHERE estado='pendiente'").fetchone()[0]
-    novedades = [_cuantos(eventos("corrida_terminada"), "corrida terminó", "corridas terminaron"),
-                 _cuantos(eventos("corrida_fallida"), "se detuvo", "se detuvieron"),
-                 _cuantos(rondas, "ronda de tu equipo", "rondas de tu equipo"),
-                 _cuantos(descansa, "espacio descansó por falta de novedades", "espacios descansaron por falta de novedades"),
-                 _cuantos(hallazgos.contar(con, desde), "resultado por ver", "resultados por ver"),
-                 _cuantos(por_aprobar, "corrida por aprobar", "corridas por aprobar"),
-                 _cuantos(pedidos, "agente espera tu respuesta", "agentes esperan tu respuesta")]
+    novedades = [_cuantos(eventos("corrida_terminada"), "terminadas"), _cuantos(eventos("corrida_fallida"), "detenidas"),
+                 _cuantos(rondas, "rondas"), _cuantos(descansa, "descansaron"), _cuantos(hallazgos.contar(con, desde), "por_ver"),
+                 _cuantos(por_aprobar, "por_aprobar"), _cuantos(pedidos, "pedidos")]
     partes = [x for x in novedades if x]
-    return _aviso("Buenos días", ", ".join(partes) + ".", "", "manana") if partes else None
+    return _aviso("manana", partes=partes) if partes else None
 
 
 def pendientes(con, cfg):
@@ -241,24 +265,23 @@ def pendientes(con, cfg):
             if not (noche and e["tipo"] in ESPERAN):
                 lista.append(_de_evento(e))
         if con.execute("SELECT 1 FROM cambios WHERE id>? AND estado='espera_panel'", (antes["cambio"],)).fetchone():
-            lista.append(_aviso("Un cambio espera tu contraseña", "Se pidió desde Claude y afloja una protección."))
+            lista.append(_aviso("cambio"))
     activa = con.execute(f"SELECT id, activada FROM corridas WHERE {n.ACTIVA} ORDER BY carril").fetchone()
     visto = max(n.vigilante(con).get("recibido") or 0, activa["activada"] or 0) if activa else 0
     if not activa or ahora() - visto <= SIN_VIGILANTE:
         hoy["atorada"] = None
     elif hoy["atorada"] != activa["id"]:
         hoy["atorada"] = activa["id"]
-        lista.append(_aviso("El vigilante no responde", f"La corrida {activa['id']} no avanza. Revisa el equipo donde corre.",
-                            f"corrida/{activa['id']}"))
+        lista.append(_aviso("atorada", f"corrida/{activa['id']}", corrida=activa["id"]))
     s = n.sobrante(con, cfg)
     if s and not noche and abs(s["reinicia"] - hoy["sobrante"]) > 3600:   # una vez por semana; la hora del reinicio varía segundos
         hoy["sobrante"] = s["reinicia"]
-        lista.append(_aviso("Te sobra uso esta semana", "Abre Tlacuache para elegir en qué aprovecharlo."))
+        lista.append(_aviso("sobrante"))
     if hoy != antes:
         guardar_ajuste(con, "avisos", hoy)
     lista = [a for a in lista if a]
     if len(lista) > MAX_POR_VUELTA:
-        lista = [_aviso("Hay novedades en Tlacuache", f"{len(lista)} avisos nuevos.")]
+        lista = [_aviso("varios", n=len(lista))]
     return lista
 
 

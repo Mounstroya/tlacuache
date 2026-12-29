@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEX
 
 COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos", "coordina", "equipo INTEGER NOT NULL DEFAULT 0"),
             "corridas": ("sirvio", "comentario", "espacio_id INTEGER", "carril INTEGER NOT NULL DEFAULT 0"), "notas": ("para",),
-            "hallazgos": ("neutra INTEGER NOT NULL DEFAULT 0",)}  # sin tipo es TEXT
+            "hallazgos": ("neutra INTEGER NOT NULL DEFAULT 0",), "dispositivos": ("idioma TEXT NOT NULL DEFAULT 'es'",)}  # sin tipo es TEXT
 LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,
                      "max_minutos": 45, "tope_notas": 20}
 

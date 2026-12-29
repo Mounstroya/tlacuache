@@ -5,11 +5,19 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, relevos, reporte, seguridad as seg
+from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, relevos, reporte, seguridad as seg, textos
 
 COOKIE = "sesion_agentes"
+
+
+class ConClaves(JSONResponse):
+    """Toda respuesta del panel lleva `<campo>_t` junto a las frases del sistema, para mostrarlas en otro idioma."""
+
+    def render(self, content):
+        return super().render(textos.anotar(content))
 
 
 def _ip(request):
@@ -46,7 +54,7 @@ def confirmar_clave(request: Request, clave: str | None):
 
 
 abiertas = APIRouter(prefix="/api/panel")
-rutas = APIRouter(prefix="/api/panel", dependencies=[Depends(exigir_sesion)])
+rutas = APIRouter(prefix="/api/panel", dependencies=[Depends(exigir_sesion)], default_response_class=ConClaves)
 
 
 class Clave(BaseModel):
@@ -138,6 +146,11 @@ class Suscripcion(BaseModel):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
     nombre: str = Field("", max_length=200)
+    idioma: str | None = Field(None, max_length=10)  # sin él, se queda el que tenía o español
+
+
+class Idioma(BaseModel):
+    idioma: str = Field(max_length=10)
 
 
 class Corrida(BaseModel):
@@ -493,10 +506,17 @@ def quitar_avisos(id_: int, request: Request):
         return {"ok": True}
 
 
+@rutas.post("/avisos/{id_}/idioma")
+def idioma_de_avisos(id_: int, datos: Idioma, request: Request):
+    with request.app.state.base.escribir() as con:
+        avisos.poner_idioma(con, id_, datos.idioma)
+        return {"ok": True}
+
+
 @rutas.post("/avisos/{id_}/probar")
 def probar_aviso(id_: int, request: Request):
     s = request.app.state
-    if not avisos.mandar(s.base, s.cfg, [avisos._aviso("Aviso de prueba", "Los avisos funcionan en este dispositivo.")], id_):
+    if not avisos.mandar(s.base, s.cfg, [avisos._aviso("prueba")], id_):
         raise n.ErrorNegocio("El servicio de avisos no lo aceptó. Apaga y vuelve a activar los avisos.", 502)
     return {"ok": True}
 
