@@ -15,6 +15,7 @@ cp -r /opt/agentes/taller ~/.local/share/tlacuache-relevo/programa/
 | Orden | Qué hace |
 |---|---|
 | `/opt/agentes/taller/probar` | Corre todo `pruebas/` o `tests/` con unittest. Con un nombre, solo eso. |
+| `/opt/agentes/taller/probar-todo` | Para el integrador: cada archivo de `pruebas/` por separado, dos a la vez y cada uno con su propio tiempo. Al final dice cuáles fallan. Si son muchas, sube `limite_pruebas_segundos`. |
 | `/opt/agentes/taller/ver /ruta 390 foto.png` | Levanta la app, captura la pantalla y avisa si se desborda o tiene errores de JavaScript. |
 | `ver /entrar --llenar "[name=usuario]" ana --llenar "[name=clave]" demo --tocar button --luego /panel` | Lo mismo después de entrar con una cuenta. |
 

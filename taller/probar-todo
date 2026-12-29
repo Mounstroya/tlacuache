@@ -1,0 +1,17 @@
+#!/bin/bash
+# Todas las pruebas, cada archivo por su lado y dos a la vez: un sistema que crece no choca con el tiempo de una sola corrida.
+S=$(mktemp -d)
+D=pruebas; [ -d "$D" ] || D=tests
+ls $D/test_*.py | sed 's#.*/##;s#\.py$##' > "$S/lista"
+[ -s "$S/lista" ] || { echo "No hay pruebas en pruebas/ ni en tests/"; exit 1; }
+export S D
+xargs -P2 -I{} sh -c '/opt/agentes/taller/probar $D.{} > "$S/{}.log" 2>&1; echo $? > "$S/{}.fin"' < "$S/lista"
+MAL=0
+while read -r t; do
+  if [ "$(cat "$S/$t.fin" 2>/dev/null)" != 0 ]; then
+    MAL=1; echo "FALLA $t (código $(cat "$S/$t.fin" 2>/dev/null); 124 es que se acabó el tiempo)"
+    grep -vE '"[^"]*(GET|POST|HEAD) ' "$S/$t.log" | tail -n 25
+  fi
+done < "$S/lista"
+echo "$(wc -l < "$S/lista") archivos de pruebas. $(cat "$S"/*.log | grep -E '^Ran ' | awk '{n+=$2} END {print n+0}') pruebas. $([ $MAL = 0 ] && echo 'Todas pasan.' || echo 'Hay fallas.')"
+exit $MAL

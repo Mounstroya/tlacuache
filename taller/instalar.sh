@@ -23,7 +23,7 @@ hacer install -d -m 0755 "$D" "$D/lib"
 [ -x "$D/env/bin/python" ] || hacer "$PYTHON" -m venv --copies "$D/env"
 hacer "$D/env/bin/python" -m pip install --quiet --upgrade playwright "$@"
 hacer env PLAYWRIGHT_BROWSERS_PATH="$D/navegador" "$D/env/bin/python" -m playwright install --with-deps chromium
-hacer install -m 0755 "$AQUI/probar" "$AQUI/ver" "$D/"
+hacer install -m 0755 "$AQUI/probar" "$AQUI/probar-todo" "$AQUI/ver" "$D/"
 hacer install -m 0644 "$AQUI/lib/taller.py" "$AQUI/lib/ver.py" "$D/lib/"
 [ "$APLICAR" = 1 ] || { echo; echo "No se cambió nada. Para hacerlo, repite con --aplicar antes de los paquetes."; exit 0; }
 cat <<FIN
@@ -31,5 +31,5 @@ cat <<FIN
 Listo. En /etc/agentes/config.local.json agrega:
   "rutas_solo_lectura": ["$D"]
   "comandos": [..., "$D/probar", "$D/probar *", "$D/ver", "$D/ver *"]
-y reinicia el vigilante. Si usas el integrador, pon "$D" en su "montar" y ["$D/probar"] en las pruebas del repo.
+y reinicia el vigilante. Si usas el integrador, pon "$D" en su "montar" y ["$D/probar-todo"] en las pruebas del repo.
 FIN
