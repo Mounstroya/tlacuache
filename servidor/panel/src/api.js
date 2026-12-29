@@ -1,3 +1,5 @@
+import { delServidor, t } from './idioma.js'
+
 let csrf = ''
 let alSalir = () => {}
 
@@ -19,12 +21,12 @@ export async function api(metodo, ruta, cuerpo) {
       signal: AbortSignal.timeout(15000),
     })
   } catch {
-    throw new ErrorApi('No hay conexión con el servidor. Revisa tu red y vuelve a intentar.', 0)
+    throw new ErrorApi(t('comun.sin_conexion'), 0)
   }
   let datos = null
   try { datos = await r.json() } catch { /* sin cuerpo */ }
   if (r.ok) return datos
   if (r.status === 401) alSalir()
-  const detalle = typeof datos?.detail === 'string' ? datos.detail : `El servidor respondió con un error (${r.status}).`
+  const detalle = typeof datos?.detail === 'string' ? delServidor(datos.detail, datos.mensaje) : t('comun.error_servidor', { codigo: r.status })
   throw new ErrorApi(detalle, r.status, datos?.clave)
 }

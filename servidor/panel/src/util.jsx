@@ -1,29 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import Icono from './Iconos.jsx'
+import { local, t } from './idioma.js'
 
 let zona = 'America/Mexico_City'
 export const ponerZona = (z) => { zona = z }
 export const leerZona = () => zona
 
-export const fecha = (s) => s ? new Intl.DateTimeFormat('es-MX', {
+export const fecha = (s) => s ? new Intl.DateTimeFormat(local(), {
   timeZone: zona, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).format(s * 1000) : '—'
 
-export const dia = (s) => new Intl.DateTimeFormat('es-MX', { timeZone: zona, day: 'numeric', month: 'short' }).format(s * 1000)
+export const dia = (s) => new Intl.DateTimeFormat(local(), { timeZone: zona, day: 'numeric', month: 'short' }).format(s * 1000)
 
 export function duracion(s) {
   s = Math.max(0, Math.round(s))
-  if (s < 60) return `${s} s`
-  if (s < 3600) return `${Math.floor(s / 60)} min`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
-  return `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`
+  if (s < 60) return t('comun.duracion.segundos', { s })
+  if (s < 3600) return t('comun.duracion.minutos', { min: Math.floor(s / 60) })
+  if (s < 86400) return t('comun.duracion.horas', { h: Math.floor(s / 3600), min: Math.floor((s % 3600) / 60) })
+  return t('comun.duracion.dias', { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600) })
 }
 
-export const numero = (n) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(n ?? 0)
+export const numero = (n) => new Intl.NumberFormat(local(), { maximumFractionDigits: 1 }).format(n ?? 0)
 
 export const plural = (n, una, varias) => `${numero(n)} ${n === 1 ? una : varias}`
-export const recortar = (t, n = 90) => t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t
-export const hace = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 60 ? 'ahora' : d < 86400 ? `hace ${d < 3600 ? duracion(d) : `${Math.floor(d / 3600)} h`}` : dia(s) }
+export const recortar = (texto, n = 90) => texto.length > n ? `${texto.slice(0, n - 1).trimEnd()}…` : texto
+export const hace = (s) => {
+  const d = Math.max(0, Date.now() / 1000 - s)
+  if (d >= 86400) return dia(s)
+  return d < 60 ? t('comun.ahora') : t('comun.hace', { tiempo: d < 3600 ? duracion(d) : t('comun.duracion.solo_horas', { h: Math.floor(d / 3600) }) })
+}
 
 /* Agentes: cada uno con su color e inicial, iguales en todas las pantallas. */
 const nombres = {}
@@ -72,18 +77,15 @@ export const Interruptor = ({ nombre, valor, disabled, onCambio, children }) => 
 let decir = () => {}
 export const avisar = (texto) => decir(texto)
 export function Recado() {
-  const [t, setT] = useState(null)
-  useEffect(() => { decir = (texto) => setT({ texto }); return () => { decir = () => {} } }, [])
-  useEffect(() => { if (!t) return undefined; const x = setTimeout(() => setT(null), 3200); return () => clearTimeout(x) }, [t])
-  return <div className="recado" role="status">{t && <span>{t.texto}</span>}</div>
+  const [recado, setRecado] = useState(null)
+  useEffect(() => { decir = (texto) => setRecado({ texto }); return () => { decir = () => {} } }, [])
+  useEffect(() => { if (!recado) return undefined; const x = setTimeout(() => setRecado(null), 3200); return () => clearTimeout(x) }, [recado])
+  return <div className="recado" role="status">{recado && <span>{recado.texto}</span>}</div>
 }
 
-const ESTADOS = {
-  borrador: 'Borrador', propuesta: 'Por aprobar', aprobada: 'Aprobada', en_fila: 'En la fila', corriendo: 'Corriendo', pausada: 'Pausada',
-  detenida: 'Detenida', terminada: 'Terminada', fallida: 'Falló', pendiente: 'Pendiente', cancelada: 'Cancelada',
-}
+const ESTADOS = ['borrador', 'propuesta', 'aprobada', 'en_fila', 'corriendo', 'pausada', 'detenida', 'terminada', 'fallida', 'pendiente', 'cancelada']
 export const Estado = ({ de, rechazada }) =>
-  <span className={`estado e-${rechazada ? 'cancelada' : de}`}>{rechazada ? 'Rechazada' : ESTADOS[de] || de}</span>
+  <span className={`estado e-${rechazada ? 'cancelada' : de}`}>{rechazada ? t('comun.estado.rechazada') : ESTADOS.includes(de) ? t(`comun.estado.${de}`) : de}</span>
 
 export const Aviso = ({ tipo = 'info', titulo, children, accion }) => (
   <div className={`aviso a-${tipo}`} role={tipo === 'error' ? 'alert' : 'status'}>
@@ -96,7 +98,7 @@ export const Aviso = ({ tipo = 'info', titulo, children, accion }) => (
 export const Vacio = ({ titulo, children, accion, icono = 'bandeja' }) => (
   <div className="vacio"><span className="cuadro-icono"><Icono n={icono} /></span><strong>{titulo}</strong><p>{children}</p>{accion}</div>
 )
-export const Cargando = () => <p className="cargando" role="status">Cargando…</p>
+export const Cargando = () => <p className="cargando" role="status">{t('comun.cargando')}</p>
 
 /** Ejecuta una acción, bloquea el botón mientras tanto y muestra el error debajo. */
 export function useAccion() {
@@ -129,7 +131,7 @@ export function Confirmar({ titulo, children, boton, clave = true, peligro, text
       <form onSubmit={enviar}>
         <h2 id="titulo-dialogo" tabIndex="-1">{titulo}</h2>
         {children}
-        {clave && <label>Tu contraseña
+        {clave && <label>{t('comun.tu_contrasena')}
           <input type="password" autoComplete="current-password" required value={valor} onChange={(e) => setValor(e.target.value)} />
         </label>}
         {texto && <label>{texto}
@@ -137,22 +139,22 @@ export function Confirmar({ titulo, children, boton, clave = true, peligro, text
         </label>}
         <Error_ texto={error} />
         <div className="fila fin">
-          <button type="button" onClick={onCerrar}>Cancelar</button>
-          <button className={peligro ? 'peligro' : 'principal'} disabled={ocupado}>{ocupado ? 'Espera…' : boton}</button>
+          <button type="button" onClick={onCerrar}>{t('comun.cancelar')}</button>
+          <button className={peligro ? 'peligro' : 'principal'} disabled={ocupado}>{ocupado ? t('comun.espera') : boton}</button>
         </div>
       </form>
     </dialog>
   )
 }
 
-const RESPUESTAS = [['si', 'Sí'], ['mas_o_menos', 'Más o menos'], ['no', 'No']]
+const RESPUESTAS = ['si', 'mas_o_menos', 'no']
 
 /** «¿Te sirvió?» de una corrida. */
 export function Sirvio({ valor, onElegir, disabled, children }) {
   return (
-    <div className="sirvio" role="group" aria-label="¿Te sirvió?">
-      {RESPUESTAS.map(([id, nombre]) => <button key={id} type="button" disabled={disabled} aria-pressed={valor === id}
-        className={valor === id ? 'principal chico' : 'chico'} onClick={() => onElegir(id)}>{nombre}</button>)}
+    <div className="sirvio" role="group" aria-label={t('comun.te_sirvio')}>
+      {RESPUESTAS.map((id) => <button key={id} type="button" disabled={disabled} aria-pressed={valor === id}
+        className={valor === id ? 'principal chico' : 'chico'} onClick={() => onElegir(id)}>{t(`comun.respuesta.${id}`)}</button>)}
       {children}
     </div>
   )

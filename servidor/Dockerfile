@@ -4,6 +4,7 @@ WORKDIR /panel
 COPY panel/package.json panel/package-lock.json ./
 RUN nice -n 19 npm ci --no-audit --no-fund --ignore-scripts
 COPY panel/ ./
+COPY textos/ /textos/
 RUN nice -n 19 npm run build
 
 # 2) Servidor
@@ -15,6 +16,7 @@ RUN nice -n 19 pip install -r requirements.txt \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
  && mkdir /datos && chown 10001:10001 /datos && chmod 700 /datos
 COPY app/ ./app/
+COPY textos/ ./textos/
 
 # 3) Pruebas: docker build --target pruebas
 FROM base AS pruebas
