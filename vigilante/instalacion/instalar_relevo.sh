@@ -71,42 +71,7 @@ elif [ ! -x /opt/agentes/bin/claude ]; then
 fi
 
 # 4. Configuración. Lo que ya hayas cambiado se queda.
-CODIGO="$CODIGO" AUTOMATICO="$AUTOMATICO" python3 -I - "$AJUSTES" <<'PY' || alto "no se guardó la configuración."
-import base64, ipaddress, json, os, re, socket, sys
-from urllib.parse import urlsplit
-d, codigo = sys.argv[1], re.sub(r"[^A-Za-z0-9+/_=-]", "", os.environ["CODIGO"])     # al pegarlo llegan espacios, saltos o marcas
-def leer(n):
-    with open(os.path.join(d, n), encoding="utf-8") as f:
-        return f.read()
-def guardar(n, t):
-    with open(os.path.join(d, n), "w", encoding="utf-8") as f:     # existe desde instalar.sh, con su dueño y permisos
-        f.write(t)
-cfg = json.loads(leer("config.local.json"))
-if codigo:
-    try:
-        c = json.loads(base64.urlsafe_b64decode(codigo + "=" * (-len(codigo) % 4)))
-        url, token = c["url"], c["token"]
-        u = urlsplit(url)
-        assert u.scheme in ("http", "https") and u.hostname and re.fullmatch(r"[A-Za-z0-9_-]{32,200}", token)
-    except Exception:
-        sys.exit("El código no es válido: cópialo completo desde el panel.")
-    cfg.update(servidor_url=url.rstrip("/"))
-    guardar("vigilante.token", token)
-elif not leer("vigilante.token").strip():
-    sys.exit("Falta el código.")
-cfg.update(relevo=True, repos={})
-guardar("config.local.json", json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-if os.environ["AUTOMATICO"]:
-    guardar("topes.json", json.dumps(dict(json.loads(leer("topes.json")), automatico_permitido=os.environ["AUTOMATICO"] == "si"), indent=4) + "\n")
-u = urlsplit(cfg["servidor_url"])
-try:
-    ips = sorted({x[4][0] for x in socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), type=socket.SOCK_STREAM)})
-except OSError as e:
-    sys.exit("No encuentro la dirección del panel ({}): {}. ¿La VPN está encendida en esta computadora?".format(u.hostname, e))
-os.makedirs("/etc/systemd/system/agentes-vigilante.service.d", exist_ok=True)
-with open("/etc/systemd/system/agentes-vigilante.service.d/servidor.conf", "w") as f:
-    f.write("[Service]\n" + "".join("IPAddressAllow={}\n".format(i) for i in ips if ipaddress.ip_address(i).is_private))
-PY
+CODIGO="$CODIGO" AUTOMATICO="$AUTOMATICO" python3 -I configurar_relevo.py "$AJUSTES" "$UNIDAD/servidor.conf" || alto "no se guardó la configuración."
 # El servicio no entra a la red local. El DNS suele estar ahí, y cambia al moverse de red: se permite al arrancar.
 install -o root -g root -m 0755 permitir_dns.sh /opt/agentes/bin/permitir_dns.sh
 printf '[Service]\nExecStartPre=+/opt/agentes/bin/permitir_dns.sh\n' > "$UNIDAD/dns.conf"

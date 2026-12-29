@@ -796,10 +796,11 @@ class Instalacion(unittest.TestCase):
             usados.add(m)
             for n in ast.walk(ast.parse((RAIZ / (m + ".py")).read_text(encoding="utf-8"))):
                 faltan += [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) else []
-        guion = (RAIZ / "instalacion" / "instalar.sh").read_text(encoding="utf-8")
-        lista = guion.split("for f in vigilante.py", 1)[1].split(";", 1)[0]
-        copiados = {x[:-3] for x in ("vigilante.py" + lista).split() if x.endswith(".py")}
-        self.assertEqual(copiados, usados)
+        for instalador in ("instalar.sh", "instalar_relevo_usuario.sh"):
+            guion = (RAIZ / "instalacion" / instalador).read_text(encoding="utf-8")
+            lista = guion.split("for f in vigilante.py", 1)[1].split(";", 1)[0]
+            copiados = {x[:-3] for x in ("vigilante.py" + lista).split() if x.endswith(".py")}
+            self.assertEqual(copiados, usados, instalador)
 
     def test_el_ejemplo_sirve_recien_instalado(self):
         ejemplo = json.loads((RAIZ / "config.ejemplo.json").read_text(encoding="utf-8"))

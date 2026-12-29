@@ -44,6 +44,7 @@ jobs:
         run: sudo journalctl -u agentes-vigilante -n 80 --no-pager; cat "$RUNNER_TEMP/p/panel.log" | tail -30
 
   windows:
+    if: github.event_name == 'workflow_dispatch'     # solo a mano
     runs-on: windows-latest
     timeout-minutes: 45
     env: {WSL_UTF8: "1", PYTHONUTF8: "1"}

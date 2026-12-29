@@ -16,6 +16,11 @@ from entorno import CLAVE, Entorno, Relevo, Respuesta, compilar, pasos
 AGENTE = ["dejar_nota", "entregar", "leer_notas", "pedir_aprobacion", "reportar_avance", "ver_mi_tarea"]
 
 
+def fallo(prueba):
+    o = prueba._outcome         # desde Python 3.11 los errores van en el resultado
+    return any(e for _, e in o.errors) if hasattr(o, "errors") else any(t is prueba for t, _ in o.result.failures + o.result.errors)
+
+
 class Base(unittest.TestCase):
     con_vigilante, automatico, config = True, False, {}
 
@@ -29,8 +34,7 @@ class Base(unittest.TestCase):
             e.vigilante()
 
     def cerrar(self):
-        fallo = any(err for _, err in self._outcome.errors)
-        if fallo and (self.e.tmp / "datos" / "vigilante.log").exists():
+        if fallo(self) and (self.e.tmp / "datos" / "vigilante.log").exists():
             print("--- vigilante.log ---\n" + self.e.registro()[-4000:], file=sys.stderr)
         self.e.cerrar()
 
@@ -370,7 +374,7 @@ class Escenario9(Base):
         e = self.e
         acepta = e.panel("GET", "/resumen")["vigilante"]["acepta"]
         self.assertEqual(acepta, {"modelos": ["haiku", "sonnet", "opus"], "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"],
-                                  "repos": ["proyecto-ficticio"], "espacios": True})
+                                  "repos": ["proyecto-ficticio"], "espacios": True, "compartidos": [], "recibe_repos": False})
         m = self.rechaza(422, e.proponer, {"programador": 100})
         self.assertIn("no acepta la herramienta Bash de «Programador»", m)
         self.assertIn("Bash", self.rechaza("MCP", e.admin, "proponer_corrida", objetivo="x", perfil="codigo"))
@@ -605,7 +609,7 @@ class ConRelevo(Base):
 
     def cerrar(self):
         f = self.r.tmp / "datos" / "vigilante.log" if hasattr(self, "r") else None
-        if f and f.exists() and any(err for _, err in self._outcome.errors):
+        if f and f.exists() and fallo(self):
             print("--- relevo ---\n" + f.read_text()[-4000:], file=sys.stderr)
         super().cerrar()
 

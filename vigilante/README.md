@@ -100,7 +100,16 @@ Un relevo es este mismo vigilante con `"relevo": true`, su propio token y sin re
 
 El panel guarda las entregas 14 días, hasta 3 GB en total. Si un equipo lleva un minuto sin señal, su corrida pasa a otro; lo que mande después de una tarea que ya no es suya se descarta.
 
-`instalar_relevo.sh` se puede repetir: actualiza el programa y conserva tu configuración.
+Los dos instaladores se pueden repetir: actualizan el programa y conservan tu configuración.
+
+**Sin sudo** (`instalar_relevo_usuario.sh`) el vigilante corre con tu usuario, pero dentro de una caja de `bwrap`: ahí no existen tu carpeta personal, tus discos, Docker ni `sudo`, y sus topes y su programa son de solo lectura. Cada tarea va además en su propia caja, igual que siempre. A cambio pierde la segunda capa de red (`IPAddressDeny`), que solo da el systemd del sistema; la primera, `red.py`, sigue cerrando tu red local. El `claude` que usa es una copia y su sesión es aparte.
+
+```sh
+R=~/.local/share/tlacuache-relevo/programa/relevo.sh    # o la carpeta que elegiste con --carpeta
+$R uso; $R revisar                                      # comprobaciones, sin gastar tokens
+systemctl --user stop tlacuache-relevo                  # detener; start para seguir
+journalctl --user -u tlacuache-relevo -n 30             # qué está haciendo
+```
 
 ## Datos
 En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`, o archivos), `registros/` (flujo completo), `historial.jsonl` (uso antes y después de cada tarea), `buzon.json` (eventos sin entregar) y `estado.json`. Con `max_paralelo` mayor que 1, cada carril de más guarda su buzón y su estado en `carriles/N/`; las otras carpetas son de todos.

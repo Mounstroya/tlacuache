@@ -83,19 +83,22 @@ Las que tengas en casa pueden trabajar para el mismo panel. Cada una toma corrid
 1. **Pon las computadoras en la misma VPN** que el panel, por ejemplo Tailscale. El panel debe abrir en el navegador de la nueva.
 2. **Abre el panel con esa dirección** y entra en Ajustes > Computadoras > *Agregar una computadora*. Te da un código que se ve una sola vez.
 3. **Descarga Tlacuache en la nueva** y ejecuta el instalador. Te pide el código y que inicies sesión en Claude.
-   - Windows: ve [En Windows](#en-windows).
-   - Linux: `sudo vigilante/instalacion/instalar_relevo.sh`
+   ```sh
+   vigilante/instalacion/instalar_relevo_usuario.sh
+   ```
+   Sirve para tu laptop o tu computadora de siempre: no pide `sudo` y trabaja mientras tu sesión está abierta. Para un equipo dedicado que siempre está encendido, `sudo vigilante/instalacion/instalar_relevo.sh`, que además usa un usuario aparte y arranca con el equipo. Para Windows, ve [En Windows](#en-windows-en-prueba).
 4. En unos segundos aparece como «Conectada».
 
 Lo que conviene saber:
 - **Cada computadora usa la cuenta de Claude con la que inicies sesión ahí**, y esa sesión no sale de ella. Si pones la misma en todas, comparten el mismo límite: avanzan más rápido, no gastan menos. Usa solo cuentas tuyas.
-- **Cada una respeta su reserva.** Sus topes están en su propio `/etc/agentes/topes.json`.
+- **Cada una respeta su reserva.** Sus topes están en su propio `topes.json`: en `~/.local/share/tlacuache-relevo/ajustes/`, o en `/etc/agentes/` si usaste `sudo`.
 - **Los espacios** solo los ayuda una computadora donde contestaste que sí puede trabajar sola.
 - **Los repos** se quedan en el equipo principal hasta que tú compartas cada uno: `"relevos": true` en su configuración, o `--relevos` al [agregarlo](vigilante/README.md#dar-acceso-a-un-repo). Viaja solo el último commit, nunca uno que guarde claves, y las ramas regresan al equipo principal.
-- **Para quitar una**, usa el botón Quitar del panel. Deja de recibir trabajo en ese momento.
+- **Si duerme o se cierra**, no pasa nada: en un minuto otra sigue lo que llevaba.
+- **Para quitar una**, usa el botón Quitar del panel. Deja de recibir trabajo en ese momento. Para borrarla también de esa computadora: `vigilante/instalacion/instalar_relevo_usuario.sh --quitar`.
 
-## En Windows
-Windows 10 (versión 2004 o posterior) u 11. Los agentes trabajan en un Linux pequeño dentro de Windows, con el mismo aislamiento: no ven tus discos ni tus programas, y si ya usas Ubuntu en Windows, ese no se toca. El panel vive en otra computadora; esta es un relevo.
+## En Windows (en prueba)
+**Todavía no está probado en computadoras de casa.** Está hecho para Windows 10 (versión 2004 o posterior) y 11. Los agentes trabajan en un Linux pequeño dentro de Windows, con el mismo aislamiento: no ven tus discos ni tus programas, y si ya usas Ubuntu en Windows, ese no se toca. El panel vive en otra computadora; esta es un relevo.
 
 1. En GitHub, *Code > Download ZIP*, y extrae el archivo completo.
 2. Abre `windows\Instalar.cmd` con doble clic. Si Windows avisa que es de un editor desconocido, elige *Más información > Ejecutar de todas formas*.
@@ -146,7 +149,7 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 - Es un proyecto independiente, sin relación con Anthropic.
 
 ## Requisitos
-- Linux con systemd y un usuario con `sudo`. Windows sirve para [sumar computadoras](#en-windows), no para el panel.
+- Linux con systemd y un usuario con `sudo`. Windows está [en prueba](#en-windows-en-prueba) y solo para sumar computadoras, no para el panel.
 - Docker con Compose, y que tu usuario pueda usarlo.
 - Claude Code instalado y una suscripción que lo incluya.
 - Python 3.8 o posterior y estos programas. En Debian y Ubuntu:

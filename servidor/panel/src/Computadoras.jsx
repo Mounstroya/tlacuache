@@ -36,8 +36,8 @@ export default function Computadoras({ activa }) {
         <p>Pégalo cuando el instalador lo pida en esa computadora. Se muestra una sola vez y es como una contraseña.</p>
         <textarea readOnly rows="4" aria-label="Código" value={codigo(nueva.token)} onFocus={(e) => e.target.select()} />
         {navigator.clipboard && <button disabled={copia.ocupado} onClick={() => copia.correr(async () => { await navigator.clipboard.writeText(codigo(nueva.token)); avisar('Código copiado') })}>Copiar</button>}
-        <p>Descarga Tlacuache en esa computadora. En Windows abre <code>windows\Instalar.cmd</code>. En Linux:</p>
-        <pre>sudo vigilante/instalacion/instalar_relevo.sh</pre>
+        <p>En esa computadora, desde la carpeta de Tlacuache:</p>
+        <pre>vigilante/instalacion/instalar_relevo_usuario.sh</pre>
       </Aviso>
         : LOCAL ? <p className="tenue">Para agregar otra, abre este panel con la dirección que verá esa computadora, por ejemplo la de tu VPN: aquí entraste por una que solo existe en este equipo.</p>
           : <details><summary>Agregar una computadora</summary>
