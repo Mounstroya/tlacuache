@@ -196,6 +196,17 @@ def adoptar_huerfanos():
         pass
 
 
+def morir_con_el_padre():
+    """Si el proceso que abre los carriles muere de golpe, ninguno se queda trabajando solo."""
+    padre = os.getppid()
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL, 0, 0, 0)     # PR_SET_PDEATHSIG
+    except (OSError, AttributeError):
+        pass
+    if os.getppid() != padre:       # murió justo antes de pedirlo
+        os._exit(1)
+
+
 def _procesos():
     """{pid: (padre, estado, nombre)}"""
     r = {}

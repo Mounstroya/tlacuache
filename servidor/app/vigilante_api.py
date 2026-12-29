@@ -32,6 +32,11 @@ class Uso(BaseModel):
     uso_extra: bool | None = None
 
 
+class AFondo(BaseModel):
+    reserva_semanal: float = Field(ge=1, le=100)
+    tope_cinco_horas: float = Field(ge=0, le=99)
+
+
 class Topes(BaseModel):
     reserva_semanal: float = Field(30, ge=0, le=100)
     tope_cinco_horas: float = Field(80, ge=0, le=100)
@@ -40,6 +45,7 @@ class Topes(BaseModel):
     max_paralelo: int = 1
     automatico_permitido: bool = False
     lectura_max_segundos: float = Field(300, gt=0)
+    a_fondo: AFondo | None = None
 
 
 class Acepta(BaseModel):
@@ -50,6 +56,7 @@ class Acepta(BaseModel):
 
 
 class Latido(BaseModel):
+    carril: int = Field(0, ge=0, le=15)  # un vigilante anterior tiene uno solo
     uso: Uso | None = None
     corrida_id: int | None = None
     tarea_id: int | None = None

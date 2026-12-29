@@ -18,6 +18,7 @@ def main():
     print(f"PANEL_CLAVE_HASH={crear_hash(clave)}")
     print(f"TOKEN_VIGILANTE={secrets.token_urlsafe(36)}")
     print(f"TOKEN_ADMIN={secrets.token_urlsafe(36)}")
+    print(f"TOKEN_INTEGRADOR={secrets.token_urlsafe(36)}")
 
 
 if __name__ == "__main__":

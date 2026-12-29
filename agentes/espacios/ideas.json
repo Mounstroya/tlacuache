@@ -1,0 +1,19 @@
+{
+  "nombre": "Ideas de sistemas",
+  "objetivo": "Encontrar [NÚMERO] sistemas que [QUIÉN ERES] pueda construir y vender a [TIPO DE EMPRESA] en [ZONA].",
+  "contexto": "Qué sabemos hacer: [LISTA].\nQué ya construimos: [LISTA].\nQué giros no interesan: [LISTA].\nCuánto tiempo se puede dedicar a construir uno: [SEMANAS].",
+  "repo": null,
+  "coordinador": "directora",
+  "equipo": [
+    "explorador",
+    "inventor",
+    "numeros"
+  ],
+  "critico": "cliente_dificil",
+  "limites": {
+    "rondas_dia": 4,
+    "tareas_dia": 24,
+    "max_encargos": 4,
+    "pausa_minutos": 30
+  }
+}

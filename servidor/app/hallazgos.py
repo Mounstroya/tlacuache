@@ -32,6 +32,11 @@ def validar(lista):
             raise ValueError(f"El tipo de un hallazgo es uno de estos: {', '.join(TIPOS)}.")
         if x["gravedad"] not in ("", *GRAVEDADES):
             raise ValueError(f"La gravedad es una de estas: {', '.join(GRAVEDADES)}.")
+        ids = h.get("reemplaza") or []
+        if not isinstance(ids, list) or len(ids) > 20 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            raise ValueError("«reemplaza» es una lista con los números de las tarjetas que ya no valen.")
+        if ids:
+            x["reemplaza"] = ids
         if x["tipo"] == "publicacion" and not x["texto"]:
             raise ValueError("Una publicación lleva su texto completo en «texto».")
         r.append(x)
@@ -94,17 +99,26 @@ def guardar(con, t):
                     (t["corrida_id"], t["id"], t["agente"], h["tipo"], h["titulo"][:LARGOS["titulo"]],
                      h.get("detalle", "")[:LARGOS["detalle"]], h.get("gravedad", ""), h.get("lugar", ""), h.get("medio", ""),
                      h.get("texto", ""), repo, ahora()))
+        for viejo in h.get("reemplaza", []) if espacio else []:    # solo las que su mismo equipo dejó y nadie ha decidido
+            con.execute("UPDATE hallazgos SET estado='descartado', neutra=1, nota=?, resuelto=? WHERE id=? AND estado='nuevo' AND corrida_id IN "
+                        "(SELECT id FROM corridas WHERE espacio_id=?) AND corrida_id<?",
+                        (f"La reemplaza: {h['titulo']}"[:500], ahora(), viejo, espacio["id"], t["corrida_id"]))
 
 
 ORDEN = "CASE h.gravedad WHEN 'alta' THEN 0 WHEN 'media' THEN 1 WHEN 'baja' THEN 3 ELSE 2 END"
-VISTA = """SELECT h.*, a.estado arreglo_estado, a.aprobada arreglo_aprobada,
+VISTA = """SELECT h.*, r.espacio_id, json_extract(e.config,'$.nombre') espacio, a.estado arreglo_estado, a.aprobada arreglo_aprobada,
   (SELECT x.rama FROM tareas x WHERE x.corrida_id=h.corrida_id AND x.rama IS NOT NULL ORDER BY x.orden LIMIT 1) rama_revisada
-  FROM hallazgos h LEFT JOIN corridas a ON a.id=h.corrida_arreglo """
+  FROM hallazgos h LEFT JOIN corridas a ON a.id=h.corrida_arreglo
+  LEFT JOIN corridas r ON r.id=h.corrida_id LEFT JOIN espacios e ON e.id=r.espacio_id """
 
 
 def ver(f):
     d = {k: f[k] for k in ("id", "corrida_id", "tarea_id", "agente", "tipo", "titulo", "detalle", "gravedad", "lugar", "medio",
-                           "texto", "repo", "estado", "nota", "creado", "resuelto", "corrida_arreglo", "arreglo_estado")}
+                           "texto", "repo", "estado", "nota", "creado", "resuelto", "corrida_arreglo", "arreglo_estado", "espacio_id",
+                           "espacio")}
+    d["neutra"] = bool(f["neutra"])
+    # Lo que propone un equipo lo hace ese equipo, que ya sabe de qué trata.
+    d["para_equipo"] = f["estado"] == "nuevo" and bool(f["espacio_id"]) and f["tipo"] in ("problema", "idea")
     d["arreglable"] = f["estado"] == "nuevo" and motivo_no_arreglable(f) is None
     d["no_arreglable"] = motivo_no_arreglable(f) if f["repo"] and f["tipo"] in ("problema", "idea") else None
     return d
@@ -120,11 +134,14 @@ def motivo_no_arreglable(f):
     return None
 
 
+QUE = {"decidir": "h.tipo IN ('problema','idea')", "publicaciones": "h.tipo='publicacion'", "trabajo": "h.tipo IN ('cambio','resultado')"}
+
+
 def _nuevos():
     return "h.estado='nuevo' AND h.creado>?", ahora() - VISIBLES
 
 
-def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None, espacio=None):
+def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None, espacio=None, que=None):
     filtros, valores = [], []
     if corrida is not None:
         filtros, valores = ["h.corrida_id=?"], [corrida]
@@ -136,6 +153,8 @@ def listar(con, estado="nuevo", corrida=None, limite=50, antes_de=None, espacio=
     if espacio is not None:
         filtros.append("h.corrida_id IN (SELECT id FROM corridas WHERE espacio_id=?)")
         valores.append(espacio)
+    if que:
+        filtros.append(QUE.get(que, "0"))
     if antes_de:
         filtros.append("h.id<?")
         valores.append(antes_de)
@@ -154,7 +173,7 @@ def contar(con, desde=None):
 
 
 def notas(con):
-    """{tarea: nota} según lo que la persona hizo con sus tarjetas: usarla es 5 y descartarla, 1. Sin tocar no cuenta."""
+    """{tarea: nota} según lo que la persona hizo con sus tarjetas: usarla es 5 y descartarla, 1. Sin tocar, o si ya no aplicaba, no cuenta."""
     return {f["tarea_id"]: f["nota"] for f in con.execute(
         "SELECT tarea_id, AVG(CASE estado WHEN 'descartado' THEN 1.0 ELSE 5.0 END) nota FROM hallazgos "
-        "WHERE estado<>'nuevo' GROUP BY tarea_id")}
+        "WHERE estado<>'nuevo' AND neutra=0 GROUP BY tarea_id")}

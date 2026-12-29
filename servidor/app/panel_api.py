@@ -79,6 +79,15 @@ class Resolver(BaseModel):
     nota: str = Field("", max_length=500)
 
 
+class AFondo(BaseModel):
+    horas: float = Field(ge=0, le=168)
+    clave: str | None = Field(None, max_length=500)
+
+
+class Varias(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+
+
 class Pedir(BaseModel):
     texto: str
     tipo: str | None = None
@@ -112,6 +121,7 @@ class Espacio(BaseModel):
     coordinador: str | None = None
     equipo: list[str] | None = None
     critico: str | None = None
+    integrar: str | None = None
     limites: dict[str, int] | None = None
 
 
@@ -286,10 +296,29 @@ def graficas(request: Request):
         return n.graficas(con, s.cfg)
 
 
+@rutas.post("/a-fondo")
+def poner_a_fondo(datos: AFondo, request: Request):
+    if datos.horas:     # afloja los topes un rato: lo decide la persona. Quitarlo no pide nada
+        confirmar_clave(request, datos.clave)
+    s = request.app.state
+    with s.base.escribir() as con:
+        n.poner_a_fondo(con, datos.horas)
+        return n.resumen(con, s.cfg)
+
+
 @rutas.get("/bandeja")
-def bandeja(request: Request, estado: str = "nuevo", limite: int = 50, antes_de: int | None = None, espacio: int | None = None):
+def bandeja(request: Request, estado: str = "nuevo", limite: int = 50, antes_de: int | None = None, espacio: int | None = None,
+            que: str | None = None):
     with request.app.state.base.leer() as con:
-        return hallazgos.listar(con, estado, limite=limite, antes_de=antes_de, espacio=espacio)
+        return hallazgos.listar(con, estado, limite=limite, antes_de=antes_de, espacio=espacio, que=que)
+
+
+@rutas.post("/bandeja/ya-no")
+def ya_no_aplican(datos: Varias, request: Request):
+    with request.app.state.base.escribir() as con:
+        for hid in datos.ids:
+            acciones.resolver(con, hid, "ya_no")
+        return {"ok": True}
 
 
 @rutas.post("/bandeja/{hid}")
@@ -389,6 +418,14 @@ def apagar_espacio(eid: int, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
         espacios.apagar(con, eid, "panel")
+        return _espacio(s, con, eid)
+
+
+@rutas.post("/espacios/{eid}/ya")
+def empezar_ya(eid: int, request: Request):
+    s = request.app.state
+    with s.base.escribir() as con:
+        espacios.sin_descanso(con, eid)
         return _espacio(s, con, eid)
 
 

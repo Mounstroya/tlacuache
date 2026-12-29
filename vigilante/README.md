@@ -1,6 +1,6 @@
 # Vigilante
 
-Lee el uso del plan de Claude, pide una tarea a la vez al servidor, la ejecuta aislada con `claude -p` y la corta al llegar a un tope. Python 3.8 o posterior, solo biblioteca estándar.
+Lee el uso del plan de Claude, pide tareas al servidor (una a la vez, o hasta `max_paralelo`), las ejecuta aisladas con `claude -p` y las corta al llegar a un tope. Python 3.8 o posterior, solo biblioteca estándar.
 
 Derivado de [leftover](https://github.com/iampreetdave-max/leftover) (MIT). El original está en `leftover_original.py` y su licencia en `LICENSE.leftover`.
 
@@ -16,13 +16,11 @@ Los pasos están en el [README principal](../README.md#instalación). `instalar.
 Un cambio en `config.local.json` necesita `sudo systemctl restart agentes-vigilante`; uno en `topes.json`, no.
 
 ### Dar acceso a un repo
-1. En `config.local.json`: `"repos": {"mi-proyecto": {"ruta": "/srv/agentes/origenes/mi-proyecto.git", "rama": "main"}}`.
-2. Ejecuta `sudo systemctl edit agentes-vigilante` y monta solo su carpeta `.git`:
-   ```
-   [Service]
-   BindReadOnlyPaths=/ruta/al/repo/.git:/srv/agentes/origenes/mi-proyecto.git
-   ```
-3. Reinicia el servicio y agrega el repo en Ajustes del panel con el mismo nombre.
+```sh
+sudo python3 vigilante/instalacion/agregar_repo.py mi-proyecto --ruta /ruta/al/repo             # muestra
+sudo python3 vigilante/instalacion/agregar_repo.py mi-proyecto --ruta /ruta/al/repo --aplicar   # lo hace
+```
+Monta solo su carpeta `.git`, de solo lectura, y guarda la configuración anterior a un lado. Después reinicia el servicio y activa el repo en Ajustes del panel con el mismo nombre. Con `--github dueño/repo` los agentes parten de GitHub y sus ramas regresan por el [integrador](../integrador/README.md).
 
 `revisar` corre fuera del servicio: marcará ese repo como FALTA aunque esté bien montado.
 
@@ -93,7 +91,9 @@ La copia trae solo el último commit, sin historial, otras ramas ni stash, y los
 Las de tareas terminadas de la misma corrida, y las de rondas anteriores del mismo espacio, aparecen en `previas/<tarea>/`, solo para leer. La corrida se comprueba con el registro local; si una es de otra corrida o de otro espacio, la tarea se rechaza. Una tarea con WebSearch o WebFetch no recibe las que salieron de un repo.
 
 ## Datos
-En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`, o archivos), `registros/` (flujo completo), `historial.jsonl` (uso antes y después de cada tarea), `buzon.json` (eventos sin entregar) y `estado.json`.
+En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`, o archivos), `registros/` (flujo completo), `historial.jsonl` (uso antes y después de cada tarea), `buzon.json` (eventos sin entregar) y `estado.json`. Con `max_paralelo` mayor que 1, cada carril de más guarda su buzón y su estado en `carriles/N/`; las otras carpetas son de todos.
+
+Con `carpeta_salida`, el bundle de cada rama se copia también ahí para el integrador, y se borra a los 30 días.
 
 **Limpieza:** cada hora, entre tareas, se borra de `trabajo/` y `registros/` lo cerrado hace más de `limpieza.dias` (14) y, si pasan de `trabajo_mb` o `registros_mb`, lo más viejo. No sigue enlaces ni toca tareas en pausa, `entregas/` ni nombres desconocidos. Una tarea en pausa de una corrida cancelada se queda: hay que borrarla a mano. Con menos de `disco_libre_min_mb` (2048) no arranca nada y lo que corre se pausa.
 

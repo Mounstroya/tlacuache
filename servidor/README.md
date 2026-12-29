@@ -51,7 +51,8 @@ Si abres el panel con un nombre y no con la IP, agrégalo a `HOSTS_PERMITIDOS`. 
    palabras, no una IA, así que no gasta uso. Con «elige todo a mano» defines agentes, porcentajes, reserva y horario.
 2. **Revisa y aprueba** desde el panel o desde el aviso. Nada arranca antes.
 3. **Bandeja:** cada cosa que entregan los agentes es una tarjeta.
-   - **Usar** o **Descartar**: también les enseña qué te sirve.
+   - **Sí, háganlo**: su equipo lo recibe como instrucción en la siguiente ronda.
+   - **Me sirve** o **No me sirve**: solo les enseña qué te gusta. **Ya no aplica** la quita sin calificar.
    - **Arréglalo**: crea y aprueba una corrida de Programador y Revisor en una rama aparte, con tus mismos topes. No se
      integra sola. Si el hallazgo es sobre una rama sin integrar, primero hay que integrarla.
    - **Aprobar para programar**: deja la publicación en una lista que se lee por MCP. Desde aquí no se publica nada.
@@ -114,10 +115,13 @@ Se crea apagado. **Encender** pide tu contraseña y es tu aprobación para todas
 - Dos rondas sin nada nuevo: descansa hasta mañana. Dos fallas seguidas: espera a que lo revises.
 - STOP apaga todos los espacios. Quitarlo no los enciende.
 - Una corrida aprobada va antes que la ronda siguiente.
+- **Qué pasa con cada cambio terminado:** solo si tiene repo. Con el [integrador](../integrador/README.md), cada rama abre un PR
+  o se une al pasar las pruebas. En **Ramas** ves en qué quedó cada una.
+- **Empezar ya** se salta el descanso entre rondas.
 
 ### Esperas, pausas y bloqueos
 
-- **Fila:** puedes aprobar varias corridas. Trabaja una a la vez y las demás empiezan solas, en el orden en que las
+- **Fila:** puedes aprobar varias corridas. De fábrica trabaja una a la vez (`max_paralelo`) y las demás empiezan solas, en el orden en que las
   aprobaste. Si pausas una, sigue la próxima. STOP detiene también la fila.
 - **Ventana de 5 horas:** desde 10 puntos antes del tope ya no se empieza otra tarea, para no cortarla a medias. Al
   reiniciarse la ventana, continúa sola.
@@ -137,7 +141,7 @@ Se crea apagado. **Encender** pide tu contraseña y es tu aprobación para todas
 claude mcp add --scope user --transport http tlacuache http://IP:PUERTO/mcp/admin --header "Authorization: Bearer TOKEN_ADMIN"
 ```
 
-Puede ver el estado y la bandeja, proponer y repetir corridas, guardar tu respuesta, marcar publicaciones como programadas,
+Puede ver el estado y la bandeja, sacar de Nuevas las tarjetas que ya no aplican, proponer y repetir corridas, guardar tu respuesta, marcar publicaciones como programadas,
 detener y configurar. Configurar lleva dos pasos:
 `previsualizar` muestra el cambio y da un código que sirve una vez y caduca en 5 minutos; `aplicar` lo usa.
 

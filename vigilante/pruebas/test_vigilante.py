@@ -339,6 +339,60 @@ class Tareas(unittest.TestCase):
         self.assertEqual(self.tipos()[-1], "pausa")
         self.assertEqual(self.v.estado["corridas"].get("1", {}).get("fallas", 0), 0)
 
+    def test_cada_carril_lleva_su_estado_y_lee_las_fichas_de_los_demas(self):
+        (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, max_paralelo=2)))
+        otro = vig.Vigilante(self.cfg, Cliente(self.srv.url, "v" * 32), tiempos=Rapido, carril=1)
+        otro.latido.start()
+        self.addCleanup(otro.latido.fin.set)
+        self.esperar(lambda: otro.latido.respuesta)
+        self.assertEqual(otro.armar_latido()["carril"], 1)
+        self.tarea()
+        self.assertTrue(otro.paso())
+        self.assertNotIn("7", self.v.estado["tareas"])
+        self.assertEqual(self.v.ficha_de("7")["estado"], "terminada")
+        self.assertTrue((self.v.datos / "entregas" / "7").is_dir())
+        (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+        self.assertIn("max_paralelo", otro.freno()[1])      # bajar el número lo detiene sin reiniciar nada
+
+    def test_a_fondo_solo_afloja_lo_que_permite_el_archivo_y_mientras_dura(self):
+        fondo = {"reserva_semanal": 3, "tope_cinco_horas": 97}
+        for permiso, hasta, reserva in ((fondo, time.time() + 60, 3), (fondo, time.time() - 1, 30), (fondo, None, 30), (None, time.time() + 60, 30)):
+            duros = dict(TOPES, **({"a_fondo": permiso} if permiso else {}))
+            r = configuracion.topes_de_ahora(duros, hasta)
+            self.assertEqual((r["reserva_semanal"], "a_fondo" in r), (reserva, False))
+        for malo in ({"reserva_semanal": 0, "tope_cinco_horas": 97}, {"reserva_semanal": 3, "tope_cinco_horas": 100}, {"reserva_semanal": 3}, 5):
+            (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, a_fondo=malo)))
+            with self.subTest(malo), self.assertRaises(configuracion.ErrorConfiguracion):
+                configuracion.cargar_topes(self.tmp / "topes.json")
+
+    def test_carriles_abre_cierra_y_repone(self):
+        (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, max_paralelo=2)))
+        c = vig.Carriles(self.cfg, "x", [sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(lambda: [p.kill() or p.wait() for p in c.abiertos.values()])
+        self.assertIsNone(c.paso())
+        self.assertEqual(sorted(c.abiertos), [0, 1])
+        (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+        c.paso()
+        self.esperar(lambda: c.abiertos[1].poll() is not None)
+        c.paso()
+        self.assertEqual(sorted(c.abiertos), [0])
+        c.abiertos[0].kill()
+        self.esperar(lambda: c.abiertos[0].poll() is not None)
+        self.assertTrue(c.paso())       # sin el principal no hay vigilante: que systemd lo levante
+
+    def test_la_salida_solo_lleva_la_rama(self):
+        self.repo.mkdir()
+        self.git("init", "-q")
+        (self.repo / "a.txt").write_text("a")
+        self.git("add", "a.txt")
+        self.git("commit", "-qm", "uno")
+        salida = self.tmp / "salida"
+        salida.mkdir()
+        self.cfg["carpeta_salida"] = str(salida)
+        self.tarea(repo="proyecto")
+        self.v.paso()
+        self.assertEqual([(r.name, oct(r.stat().st_mode & 0o777)) for r in salida.iterdir()], [("7.bundle", "0o640")])
+
     def test_stop_cierra_limpio_y_se_retoma(self):
         self.guion(modo="cuelga")
         c = self.tarea()

@@ -4,7 +4,7 @@ import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import hallazgos, historial_uso, negocio as n
+from . import espacios, hallazgos, historial_uso, negocio as n
 from .db import ahora, ajuste, registrar
 
 # ---------------------------------------------------------------- bandeja
@@ -17,14 +17,14 @@ def _hallazgo(con, hid):
     return h
 
 
-CAMBIOS = {"usar": (("nuevo",), "usado"), "descartar": (("nuevo",), "descartado"), "programar": (("nuevo",), "por_programar"),
+CAMBIOS = {"usar": (("nuevo",), "usado"), "descartar": (("nuevo",), "descartado"), "programar": (("nuevo",), "por_programar"), "ya_no": (("nuevo",), "descartado"), "hacer": (("nuevo",), "usado"),
            "regresar": (("usado", "descartado", "por_programar"), "nuevo")}
 
 
 def resolver(con, hid, accion, nota=""):
     h = _hallazgo(con, hid)
     if accion not in CAMBIOS:
-        raise n.ErrorNegocio("Con una tarjeta se puede usar, descartar, programar o regresar.", 422)
+        raise n.ErrorNegocio("Con una tarjeta se puede hacer, usar, descartar, programar, ya_no o regresar.", 422)
     desde, hasta = CAMBIOS[accion]
     if h["estado"] == hasta:
         return  # doble toque
@@ -33,8 +33,16 @@ def resolver(con, hid, accion, nota=""):
         raise n.ErrorNegocio("Esa tarjeta ya se resolvió.")
     if accion == "programar" and h["tipo"] != "publicacion":
         raise n.ErrorNegocio("Solo se programan publicaciones.", 422)
-    con.execute("UPDATE hallazgos SET estado=?, nota=?, resuelto=? WHERE id=?",
-                (hasta, n._texto(nota, "la nota", 500, False), None if hasta == "nuevo" else ahora(), hid))
+    nota = n._texto(nota, "la nota", 500, False)
+    if accion == "hacer":       # la persona lo aprueba: su equipo lo recibe como instrucción
+        if not h["espacio_id"] or h["tipo"] not in ("problema", "idea"):
+            raise n.ErrorNegocio("Solo se le pide a un equipo lo que propuso en su espacio.", 422)
+        texto = "\n".join(x for x in (f"Sí, háganlo: {h['titulo']}", nota and f"Tomen en cuenta: {nota}", h["lugar"] and f"Dónde: {h['lugar']}",
+                                    h["detalle"] and f"Así lo explicó el equipo: {h['detalle']}") if x)
+        espacios.escribir(con, h["espacio_id"], texto[:4000])
+        nota = f"Se lo pediste al equipo. {nota}".strip()[:500]
+    con.execute("UPDATE hallazgos SET estado=?, nota=?, resuelto=?, neutra=? WHERE id=?",
+                (hasta, nota, None if hasta == "nuevo" else ahora(), int(accion == "ya_no"), hid))
     registrar(con, "panel", f"tarjeta_{hasta}", h["titulo"], h["corrida_id"], h["tarea_id"])
 
 

@@ -308,8 +308,8 @@ def test_la_ronda_siguiente_sabe_lo_que_paso(m):
     t2 = sigue(m, r2)
     x = t2["instrucciones"]
     assert t2["previas_espacio"] == [t["id"]] and t2["entregas_previas"] == [] and f"previas/{t['id']}/ · mensajes · mensajes.md" in x
-    for parte in ("RONDA 2", "> Vamos bien", "> Yo lo borraría", "EL CRÍTICO", "usó, las mandó arreglar o las aprobó:\n> - Buena",
-                  "Las descartó, no insistas:\n> - Mala · nota: Muy cara", "Todavía no las decide, no las repitas:\n> - Sin ver"):
+    for parte in ("RONDA 2", "> Vamos bien", "> Yo lo borraría", "EL CRÍTICO", "usó, las mandó arreglar o las aprobó:\n> - #", " Buena",
+                  "Las descartó, no insistas:\n> - #", " Mala · nota: Muy cara", "Todavía no las decide, no las repitas.", " Sin ver"):
         assert parte in x, parte
     assert "memoria" not in t2
 
@@ -591,3 +591,130 @@ def test_citar():
     assert espacios.citar("", 10) == "> (sin texto)"
     assert espacios.citar("a\n\nb", 10) == "> a\n> \n> b"
     assert len(espacios.citar("x" * 50, 10)) == 12
+
+
+# ---------------------------------------------------------------- ramas hacia GitHub y bandeja
+
+INT = "integrador-" + "i" * 40
+
+
+@pytest.fixture
+def g(abrir):
+    """Un equipo con repo que une sus ramas."""
+    m = abrir(token_integrador=INT).entrar()
+    m.late = lambda corrida=None, tarea=None, **k: m.latido(corrida, tarea, **{"topes": AUTO, **k})
+    m.late()
+    m.panel("POST", "/configuracion", tipo="repo", cambio={"nombre": "demo"}, clave=CLAVE)
+    m.int = lambda ruta="", espera=200, token=INT, **d: _int(m, ruta, espera, token, d)
+    return m
+
+
+def _int(m, ruta, espera, token, d):
+    r = m.c.request("POST" if d else "GET", "/api/integrador/ramas" + ruta, json=d or None, headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == espera, r.text
+    return r.json()
+
+
+def _rama(g, eid):
+    cid = ronda(g)
+    reparte(g, cid, ("programador", "Haz la pantalla"))
+    t = sigue(g, cid)
+    fin(g, t, entrega={}, rama=f"agente/{t['id']}", archivos=["entrega.bundle"])
+    while x := sigue(g, cid):
+        fin(g, x, entrega={})
+    return cid, t["id"]
+
+
+def test_las_ramas_se_anotan_se_unen_y_la_ronda_espera(g):
+    eid = encendido(g, equipo=["programador"], repo="demo", integrar="unir")
+    _, tid = _rama(g, eid)
+    (x,) = g.int()
+    assert (x["tarea"], x["repo"], x["modo"], x["estado"]) == (tid, "demo", "unir", "pendiente")
+    descansar(g, eid)
+    assert ronda(g) is None and "se junten una rama" in ver(g, eid)["situacion"]
+    assert [h["tipo"] for h in g.panel("GET", "/bandeja")] == ["cambio"]
+    url = "https://github.com/x/y/pull/1"
+    g.int(f"/{tid}", estado="unido", url=url)
+    assert g.int() == [] and g.panel("GET", "/bandeja") == []       # ya no hay nada que decidir sobre ella
+    assert ver(g, eid)["integraciones"][0]["url"] == url
+    cid = ronda(g)
+    assert cid and "ya están en tu copia" in sigue(g, cid)["instrucciones"]
+
+
+def test_lo_que_no_paso_se_cuenta_al_equipo_y_no_frena(g):
+    eid = encendido(g, equipo=["programador"], repo="demo", integrar="unir")
+    _, tid = _rama(g, eid)
+    g.int(f"/{tid}", estado="pruebas", detalle="AssertionError: 3 != 4 ghp_" + "a" * 36)
+    descansar(g, eid)
+    texto = sigue(g, ronda(g))["instrucciones"]
+    assert "3 != 4" in texto and "ghp_" not in texto
+
+
+def test_una_rama_atorada_pausa_y_avisa(g):
+    eid = encendido(g, equipo=["programador"], repo="demo", integrar="pr")
+    _rama(g, eid)
+    with g.base.escribir() as con:
+        con.execute("UPDATE integraciones SET creada=creada-7200")
+    descansar(g, eid)
+    assert ronda(g) is None
+    assert ver(g, eid)["estado"] == "pausa" and "integrador" in ver(g, eid)["situacion"]
+
+
+def test_sin_pedirlo_nada_sale_y_la_version_no_cambia(g):
+    eid = encendido(g, equipo=["programador"], repo="demo")
+    assert ver(g, eid)["integrar"] == "no"
+    with g.base.leer() as con:
+        assert "integrar" not in con.execute("SELECT config FROM espacios").fetchone()[0]
+    _rama(g, eid)
+    assert g.int() == []
+    g.panel("POST", "/espacios", 422, nombre="X", objetivo="Y", contexto="", coordinador="directora", equipo=["programador"], critico=None, limites={}, integrar="unir")
+
+
+def test_token_del_integrador(g):
+    g.int(espera=401, token="x" * 40)
+    g.int("/999", 404, estado="unido")
+    g.int("/999", 422, estado="unido", url="javascript:alert(1)")
+
+
+def test_sin_token_configurado_la_puerta_no_existe(m):
+    _int(m, "", 401, "", {})
+
+
+def test_si_haganlo_llega_al_equipo(m):
+    eid = encendido(m)
+    completa(m, ronda(m), ("mensajes", "Escribe"))
+    h = m.panel("GET", "/bandeja?que=decidir")[0]
+    assert h["para_equipo"] and h["espacio"] == "Ventas"
+    m.panel("POST", f"/bandeja/{h['id']}", accion="hacer", nota="Con fotos libres")
+    assert "Con fotos libres" in m.panel("GET", f"/espacios/{eid}/mensajes")[-1]["texto"]
+    descansar(m, eid)
+    assert "Sí, háganlo: Una idea" in sigue(m, ronda(m))["instrucciones"]
+
+
+def test_una_tarjeta_nueva_quita_las_que_reemplaza_sin_calificarlas(m):
+    eid = encendido(m)
+    completa(m, ronda(m), ("mensajes", "Escribe"))
+    vieja = m.panel("GET", "/bandeja")[0]["id"]
+    descansar(m, eid)
+    completa(m, ronda(m), ("mensajes", "Corrige"), hallazgos=({**IDEA, "titulo": "La buena", "reemplaza": [vieja, 999]},))
+    assert [h["titulo"] for h in m.panel("GET", "/bandeja")] == ["La buena"]
+    (x,) = m.panel("GET", "/bandeja?estado=descartado")
+    assert x["neutra"] and x["nota"] == "La reemplaza: La buena"
+    assert not next(a for a in m.panel("GET", "/catalogo")["agentes"] if a["id"] == "mensajes")["calificaciones"]
+
+
+def test_ordenar_la_bandeja_por_mcp_y_empezar_ya(m):
+    eid = encendido(m)
+    completa(m, ronda(m), ("mensajes", "Escribe"))
+    assert ronda(m) is None
+    m.panel("POST", f"/espacios/{eid}/ya")
+    assert ronda(m)
+    h = m.panel("GET", "/bandeja")[0]["id"]
+    mal, r = m.admin("ordenar_bandeja", tarjetas=[h], motivo="Repetida")
+    assert not mal, r
+    assert m.panel("GET", "/bandeja") == []
+
+
+def test_los_nombres_reservados_se_dicen_al_crear(m):
+    mal, r = m.admin("previsualizar", tipo="agente", cambio={"id": "sistema", "nombre": "S", "descripcion": "", "instrucciones": "x"})
+    assert mal and "reservado" in str(r)

@@ -13,8 +13,9 @@ CAMPOS_AGENTE = {"id", "nombre", "descripcion", "instrucciones", "modelo", "herr
 CAMPOS_PERFIL = {"id", "nombre", "descripcion", "agentes"}
 BASICOS = {"marketing", "vendedor", "videos", "programador", "revisor", "producto"}
 EQUIPO = {"directora", "prospectos", "mensajes", "creativo", "buscador", "numeros", "cliente_dificil"}     # para un espacio
-ESPERADOS = BASICOS | EQUIPO
-CON_INTERNET = {"prospectos", "buscador", "numeros"}
+DESARROLLO = {"jefa_desarrollo", "nucleo", "interfaz", "probador", "mejoras", "explorador", "inventor"}
+ESPERADOS = BASICOS | EQUIPO | DESARROLLO
+CON_INTERNET = {"prospectos", "buscador", "numeros", "explorador"}
 PERFILES = {"marketing", "ventas", "videos", "codigo", "mixto", "consultoria"}
 SITIOS = ("github.com", "anthropic.com", "claude.com", "claude.ai", "img.shields.io")
 
@@ -69,13 +70,13 @@ class Definiciones(unittest.TestCase):
                     self.assertIn(parte, a["instrucciones"])
 
     def test_quien_revisa_o_coordina_no_puede_editar(self):
-        for a in ("revisor", "cliente_dificil", "directora"):
+        for a in ("revisor", "cliente_dificil", "directora", "jefa_desarrollo"):
             self.assertFalse({"Edit", "Write", "Bash"} & set(self.agentes[a]["herramientas"]), a)
 
     def test_equipo_no_contacta_y_solo_navega_quien_lo_necesita(self):
         web = {"WebSearch", "WebFetch"}
         self.assertEqual({a for a, x in self.agentes.items() if web & set(x["herramientas"])}, CON_INTERNET)
-        for a in EQUIPO:
+        for a in EQUIPO | {"explorador"}:
             with self.subTest(a):
                 self.assertIn("No contactes a nadie", self.agentes[a]["instrucciones"])
                 self.assertIn("QUIÉN ERES", self.agentes[a]["instrucciones"])
@@ -86,6 +87,7 @@ class Definiciones(unittest.TestCase):
         for nombre, e in carpeta("espacios").items():
             with self.subTest(nombre):
                 self.assertEqual(set(e), {"nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites"})
+                self.assertNotIn("integrar", e)      # salir a GitHub lo elige cada quien
                 ids = [e["coordinador"], *e["equipo"], e["critico"]]
                 self.assertEqual(len(ids), len(set(ids)))
                 self.assertLessEqual(set(ids), set(self.agentes))

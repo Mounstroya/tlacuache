@@ -23,6 +23,7 @@ class Config:
     sesion_dias: int = 7
     codigo_minutos: int = 5
     contacto_avisos: str = "https://example.com/tlacuache"
+    token_integrador: str = ""      # vacío: nada sale hacia GitHub
     extras: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -31,8 +32,11 @@ class Config:
                 raise ConfiguracionInvalida(
                     f"{nombre.upper()} falta o tiene menos de 32 caracteres. "
                     "Genera los valores con: python -m app.preparar")
-        if self.token_vigilante == self.token_admin:
-            raise ConfiguracionInvalida("TOKEN_VIGILANTE y TOKEN_ADMIN deben ser distintos.")
+        if self.token_integrador and len(self.token_integrador) < 32:
+            raise ConfiguracionInvalida("TOKEN_INTEGRADOR tiene menos de 32 caracteres. Déjalo vacío si no usas el integrador.")
+        tokens = [t for t in (self.token_vigilante, self.token_admin, self.token_integrador) if t]
+        if len(set(tokens)) != len(tokens):
+            raise ConfiguracionInvalida("TOKEN_VIGILANTE, TOKEN_ADMIN y TOKEN_INTEGRADOR deben ser distintos.")
         if not self.contacto_avisos.startswith(("https://", "mailto:")):
             raise ConfiguracionInvalida("CONTACTO_AVISOS debe empezar con https:// o mailto:")
         if not self.clave_hash.startswith("scrypt:"):
@@ -66,6 +70,7 @@ def desde_entorno() -> Config:
         ruta_datos=e.get("RUTA_DATOS") or "/datos",
         token_vigilante=e.get("TOKEN_VIGILANTE", ""),
         token_admin=e.get("TOKEN_ADMIN", ""),
+        token_integrador=e.get("TOKEN_INTEGRADOR", ""),
         clave_hash=e.get("PANEL_CLAVE_HASH", ""),
         zona_horaria=e.get("ZONA_HORARIA") or "America/Mexico_City",
         hosts=tuple(sorted(hosts)),

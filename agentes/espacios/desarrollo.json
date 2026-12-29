@@ -1,0 +1,20 @@
+{
+  "nombre": "Desarrollar un sistema",
+  "objetivo": "Construir [SISTEMA] para [QUIÉN LO USA]: la primera versión hace [LISTA CORTA DE LO QUE DEBE HACER].",
+  "contexto": "Qué problema resuelve: [DOS FRASES].\nQué ya existe en el repo: [LISTA].\nTecnología y reglas del repo: [DÓNDE ESTÁN ESCRITAS].\nQué toca cada quien: [ARCHIVOS O CARPETAS].\nDiseño de referencia: [ARCHIVO EN EL REPO].\nQué no debe hacer: [LISTA].\nCómo se prueba: [COMANDO].",
+  "repo": null,
+  "coordinador": "jefa_desarrollo",
+  "equipo": [
+    "nucleo",
+    "interfaz",
+    "probador",
+    "mejoras"
+  ],
+  "critico": "revisor",
+  "limites": {
+    "rondas_dia": 6,
+    "tareas_dia": 36,
+    "max_encargos": 4,
+    "pausa_minutos": 10
+  }
+}

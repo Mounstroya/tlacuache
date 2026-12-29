@@ -1,0 +1,10 @@
+#!/bin/bash
+# probar               todas las pruebas de pruebas/ o tests/
+# probar modulo.Clase  solo esas
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="$AQUI/lib" PLAYWRIGHT_BROWSERS_PATH="$AQUI/navegador" PYTHONDONTWRITEBYTECODE=1 HOME="${TMPDIR:-/tmp}"
+[ $# = 0 ] || exec timeout 280 "$AQUI/env/bin/python" -m unittest "$@"
+for d in pruebas tests; do
+  [ -d "$d" ] && exec timeout 280 "$AQUI/env/bin/python" -m unittest discover -s "$d" -t .
+done
+echo "Aquí no hay una carpeta pruebas/ ni tests/." >&2; exit 2

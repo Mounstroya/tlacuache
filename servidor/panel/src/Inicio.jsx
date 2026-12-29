@@ -25,6 +25,9 @@ export default function Inicio({ r, recargar }) {
             {r.corrida ? <Actual c={r.corrida} ahora={r.ahora} /> :
               <Vacio icono="reloj" titulo="No hay ninguna corrida en marcha" accion={<a className="boton principal" href="#/nueva">Crear una corrida</a>}>
                 Pídela con tus palabras o créala a mano. {automatico ? 'Empieza sola: el modo Automático está encendido.' : 'No arranca hasta que la apruebes.'}</Vacio>}
+            {r.tambien?.length > 0 && <><p className="tenue">Al mismo tiempo:</p>
+              <ul className="renglones">{r.tambien.map((c) => <li key={c.corrida_id} className="renglon">{c.agente && <Cara id={c.agente} />}<div className="cuerpo">
+                <a className="titulo" href={`#/corrida/${c.corrida_id}`}>{recortar(c.objetivo, 90)}</a><p className="tenue">{c.titulo ? recortar(c.titulo, 120) : 'Por empezar la siguiente tarea.'}</p></div></li>)}</ul></>}
           </Bloque>
           {pendientes > 0 && <PorDecidir r={r} pendientes={pendientes} recargar={recargar} />}
           {r.fila.length > 0 && <Bloque className="en-fila" titulo="En la fila" icono="fila" lado={<span className="etiqueta ambar">{r.fila.length} esperando</span>}>
@@ -41,6 +44,7 @@ export default function Inicio({ r, recargar }) {
         <div className="columna">
           <Pedir recargar={recargar} automatico={automatico} />
           <Uso r={r} />
+          {(r.a_fondo_permitido || r.a_fondo) && <AFondo r={r} recargar={recargar} />}
           {r.bandeja.total > 0 && <Bloque className="en-resultados" titulo="Resultados por ver" icono="bandeja" lado={<a className="enlace" href="#/bandeja">{r.bandeja.total > 3 ? `Ver las ${r.bandeja.total}` : 'Ver bandeja'}<Icono n="adelante" t={16} /></a>}>
             <ul className="hallazgos">{r.bandeja.lista.slice(0, 3).map((h) => <Tarjeta key={h.id} h={h} r={r} alCambiar={recargar} />)}</ul>
           </Bloque>}
@@ -96,6 +100,32 @@ function Uso({ r }) {
       </div>
       <p className={problema ? 'error' : 'tenue'}>{uso.leido_en ? `Leído hace ${duracion(edad)}` : 'Sin hora de lectura'}{uso.plan ? ` · ${uso.plan}` : ''}. {problema}</p>
       {uso.uso_extra && <p className="error">El uso extra está encendido y podría generar cobros. No se iniciará nada.</p>}
+    </Bloque>
+  )
+}
+
+const RATOS = [[2, '2 horas'], [5, '5 horas'], [10, '10 horas'], [168, 'Hasta que se reinicie la semana']]
+
+/** «Ya no voy a usar Claude»: los agentes gastan lo que sobra, sin reserva ni descansos. */
+function AFondo({ r, recargar }) {
+  const [abierto, setAbierto] = useState(false)
+  const [horas, setHoras] = useState(5)
+  const { ocupado, error, correr } = useAccion()
+  const encendidos = r.espacios.filter((e) => e.estado !== 'apagado').length
+  return (
+    <Bloque titulo="A fondo" icono="uso" lado={r.a_fondo && <span className="etiqueta verde">Encendido</span>}>
+      <p>{r.a_fondo ? `Trabajan sin descanso hasta ${fecha(r.a_fondo.hasta)} o hasta usar el ${numero(100 - r.a_fondo.reserva_semanal)}% de tu semana.`
+        : 'Para cuando ya no vayas a usar Claude: los equipos trabajan sin descansos ni reserva y gastan lo que te sobra.'}</p>
+      <Error_ texto={error} />
+      <div className="fila suelta botones">{r.a_fondo
+        ? <button disabled={ocupado} onClick={() => correr(async () => { await api('POST', '/a-fondo', { horas: 0 }); avisar('A fondo apagado'); await recargar() })}>Volver a lo normal</button>
+        : <button className="principal" disabled={r.paro.activo} onClick={() => setAbierto(true)}>Ya no voy a usar Claude</button>}</div>
+      {abierto && <Confirmar titulo="Trabajar a fondo" boton="Empezar" onCerrar={() => setAbierto(false)}
+        onConfirmar={async (clave) => { await api('POST', '/a-fondo', { horas, clave }); avisar('A fondo encendido'); await recargar() }}>
+        <label>¿Por cuánto tiempo?<select value={horas} onChange={(e) => setHoras(Number(e.target.value))}>{RATOS.map(([h, n]) => <option key={h} value={h}>{n}</option>)}</select></label>
+        <p>{encendidos > 0 ? `Trabajan los ${plural(encendidos, 'espacio encendido', 'espacios encendidos')}, hasta ${plural(r.carriles || 1, 'a la vez', 'a la vez')}.` : 'No tienes espacios encendidos: enciende alguno para que haya trabajo.'} Si se llena la ventana de 5 horas, esperan y siguen al reiniciarse.</p>
+        <p>Mientras dure, te queda muy poco uso para ti. Puedes quitarlo cuando quieras y se apaga solo al reiniciarse la semana.</p>
+        <p className="tenue">El uso extra de pago sigue prohibido.</p></Confirmar>}
     </Bloque>
   )
 }

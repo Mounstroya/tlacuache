@@ -1,0 +1,19 @@
+{
+  "servidor_url": "http://127.0.0.1:8710",
+  "archivo_token": "/etc/agentes-integrador/panel.token",
+  "github_archivo_token": "/etc/agentes-integrador/github.token",
+  "carpeta": "/var/lib/agentes-integrador",
+  "entregas": "/var/lib/agentes-salida",
+  "autor": {"nombre": "Tu nombre", "correo": "tu-correo@localhost"},
+  "montar": [],
+  "omitir": [],
+  "repos": {
+    "mi-proyecto": {
+      "github": "tu-usuario/mi-proyecto",
+      "rama": "main",
+      "pruebas": ["python3", "-m", "unittest", "discover", "-s", "pruebas"],
+      "no_tocar": ["despliegue/", "LICENSE"],
+      "al_unir": []
+    }
+  }
+}

@@ -111,7 +111,8 @@ def crear_admin(base, cfg):
         max_minutos, tope_notas}. modo: {modo: "manual", "aviso" o "automatico"}; aviso propone qué correr cuando sobra
         uso, sin aprobar ni iniciar nada.
         espacio: {id si ya existe, nombre, objetivo, contexto, repo, coordinador, equipo: [agentes], critico, limites:
-        {reserva_semanal, tope_cinco_horas, max_turnos, max_minutos, rondas_dia, tareas_dia, max_encargos, pausa_minutos}}.
+        {reserva_semanal, tope_cinco_horas, max_turnos, max_minutos, rondas_dia, tareas_dia, max_encargos, pausa_minutos},
+        integrar: "no", "pr" (abre el PR en GitHub) o "unir" (lo abre y lo une si pasan las pruebas); necesita repo}.
         Queda apagado: solo la persona lo enciende o le sube límites, en el panel. Si estaba encendido, el cambio lo apaga."""
         with escribir() as con:
             return cambios.previsualizar(con, cfg, tipo, cambio)
@@ -177,6 +178,15 @@ def crear_admin(base, cfg):
             return "Marcada como programada."
 
     @s.tool()
+    def ordenar_bandeja(tarjetas: list[int], motivo: str) -> str:
+        """Saca de Nuevas las tarjetas que ya no aplican: repetidas, reemplazadas por otra o ya resueltas. No cuenta como que
+        a la persona no le sirvieron y se pueden regresar. Lo que falta decidir se queda: eso es de la persona."""
+        with escribir() as con:
+            for hid in tarjetas[:200]:
+                acciones.resolver(con, hid, "ya_no", motivo)
+            return f"{len(tarjetas[:200])} tarjetas salieron de Nuevas."
+
+    @s.tool()
     def detener(motivo: str = "") -> str:
         """STOP: detiene todo. Solo se quita desde el panel."""
         with escribir() as con:
@@ -228,7 +238,8 @@ def crear_agente(base, cfg):
                  tablero: str | None = None) -> str:
         """Entrega tu resultado final: qué hiciste, qué comprobaste y qué falta.
         hallazgos: una tarjeta por cada cosa que la persona deba decidir, hasta 20: [{tipo: "problema" | "idea" | "publicacion",
-        titulo, detalle, gravedad: "alta" | "media" | "baja", lugar: "archivo:línea", medio, texto}]. Solo el título es
+        titulo, detalle, gravedad: "alta" | "media" | "baja", lugar: "archivo:línea", medio, texto, reemplaza: [números de tus tarjetas
+        anteriores que ya no valen]}]. Solo el título es
         obligatorio; una publicación lleva además su texto completo.
         encargos y tablero: solo para quien coordina un espacio. encargos: [{agente, encargo}], en el orden de trabajo; [] si
         no hay nada que valga la pena. tablero: el tablero completo del equipo, reescrito."""

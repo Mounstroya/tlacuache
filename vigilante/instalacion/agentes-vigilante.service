@@ -26,8 +26,9 @@ TimeoutStopSec=120
 Nice=10
 IOSchedulingClass=idle
 CPUQuota=100%
+# Con «max_paralelo» mayor que 1, calcula cerca de 1 GB por tarea a la vez.
 MemoryMax=3G
-TasksMax=400
+TasksMax=1000
 
 # Aislamiento del vigilante. Cada tarea va además dentro de bwrap.
 NoNewPrivileges=yes

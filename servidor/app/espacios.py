@@ -7,7 +7,7 @@ import json
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import hallazgos, memoria, negocio as n
+from . import hallazgos, integraciones, memoria, negocio as n
 from .db import ahora, ajuste, registrar
 from .seguridad import huella
 
@@ -19,7 +19,7 @@ VACIAS_MAX = FALLAS_MAX = 2
 MENSAJES = 15            # notas recientes que recibe cada tarea
 RONDAS_PREVIAS, PREVIAS = 3, 30
 RESERVADOS = ("persona", "todos", "sistema")
-CAMPOS = ("nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites")
+CAMPOS = ("nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites", "integrar")
 # clave: (mínimo, máximo, inicial, nombre, cuál es más estricto). Sin inicial se toma el límite general.
 LIMITES = {
     "reserva_semanal": (0, 95, None, "La reserva semanal", max), "tope_cinco_horas": (1, 100, None, "El tope de 5 horas", min),
@@ -48,8 +48,10 @@ def fila(con, eid):
 
 
 def _agente(con, aid, que):
+    if isinstance(aid, str) and aid in RESERVADOS:
+        raise n.ErrorNegocio(f"«{aid}» es un nombre reservado del panel: crea el agente con otro id.", 422)
     a = con.execute("SELECT * FROM agentes WHERE id=?", (aid,)).fetchone() if isinstance(aid, str) else None
-    if not a or not a["activo"] or aid in RESERVADOS:
+    if not a or not a["activo"]:
         raise n.ErrorNegocio(f"{que} «{aid}» no existe o está apagado.", 422)
     return a
 
@@ -73,6 +75,13 @@ def validar(con, datos, antes=None):
     ids = todos(r)
     if len(set(ids)) != len(ids):
         raise n.ErrorNegocio("Cada agente lleva un solo papel: coordina, trabaja o critica.", 422)
+    integrar = d.get("integrar") or "no"
+    if integrar not in integraciones.MODOS:
+        raise n.ErrorNegocio("«integrar» es no, pr o unir.", 422)
+    if integrar != "no":        # sin él no se guarda: los espacios de antes conservan la versión que aprobó la persona
+        if not r["repo"]:
+            raise n.ErrorNegocio("Para mandar las ramas a GitHub, el espacio necesita un repo.", 422)
+        r["integrar"] = integrar
     pedidos = datos.get("limites") or {}
     if not isinstance(pedidos, dict) or set(pedidos) - set(LIMITES):
         raise n.ErrorNegocio(f"Los límites son: {', '.join(LIMITES)}.", 422)
@@ -228,7 +237,7 @@ def _config_ronda(con, cfg, e, c, ronda):
     ids = todos(c)
     parte, sobra = divmod(100, len(ids))
     filas = {a["id"]: a for a in con.execute("SELECT * FROM agentes")}
-    return {"objetivo": c["objetivo"], "perfil": MODO, "modo": MODO, "topes": _topes(con, c), "horario": ajuste(con, "horario"),
+    return {"objetivo": c["objetivo"], "perfil": MODO, "modo": MODO, "topes": _topes(con, c), "horario": None if n.a_fondo(con) else ajuste(con, "horario"),
             "agentes": [{"agente": a, "porcentaje": parte + (i < sobra), "encargo": "", "repo": _repo(filas[a], c["repo"])}
                         for i, a in enumerate(ids)],
             "tope_notas": ajuste(con, "limites")["tope_notas"], "comunicacion": True, "zona_horaria": cfg.zona_horaria,
@@ -255,15 +264,19 @@ def impedimento(con, cfg, e):
         return "Hay una ronda en pausa. Reanúdala o apaga el espacio."
     if not _permitido(con):
         return NO_PERMITIDO
-    if usado["rondas"] >= lim["rondas_dia"]:
+    fondo = bool(n.a_fondo(con))        # la persona ya no va a usar Claude: no hay para qué guardar rondas ni descansar
+    if not fondo and usado["rondas"] >= lim["rondas_dia"]:
         return f"Ya hizo las {lim['rondas_dia']} rondas de hoy. Sigue mañana."
-    if lim["tareas_dia"] - usado["tareas"] < 2 + bool(c["critico"]):
+    if not fondo and lim["tareas_dia"] - usado["tareas"] < 2 + bool(c["critico"]):
         return f"Ya casi llega a las {lim['tareas_dia']} tareas de hoy. Sigue mañana."
     ultima = con.execute("SELECT MAX(terminada) FROM corridas WHERE espacio_id=? AND aprobada>=? AND estado<>'detenida'", (e["id"], e["encendido"])).fetchone()[0]
+    motivo, _ = integraciones.espera(con, e["id"])
+    if motivo:
+        return motivo
     falta = (ultima or 0) + lim["pausa_minutos"] * 60 - ahora()
-    if falta > 0:
+    if falta > 0 and not fondo:
         return f"Descansa entre rondas. La siguiente puede empezar en {-(-falta // 60)} min."
-    return n.motivo_para_no_iniciar(con, cfg, {"topes": _topes(con, c), "horario": ajuste(con, "horario")}) or _no_aceptado(con, c)
+    return n.motivo_para_no_iniciar(con, cfg, {"topes": _topes(con, c), "horario": None if fondo else ajuste(con, "horario")}) or _no_aceptado(con, c)
 
 
 def motivo_ronda(con, conf):
@@ -276,30 +289,32 @@ def motivo_ronda(con, conf):
     return None if _permitido(con) else NO_PERMITIDO
 
 
-def avanzar(con, cfg):
+def avanzar(con, cfg, carril=0):
     """En cada latido sin tarea en curso. Crea la ronda que toque; una corrida aprobada a mano siempre va antes."""
     for e in con.execute("SELECT * FROM espacios WHERE estado<>'apagado'").fetchall():
         if e["aprobado"] != version(con, n.j(e["config"])):
             apagar(con, e["id"], "sistema", "Cambió uno de sus agentes, su repo o su configuración. Revísalo y enciéndelo otra vez.")
         elif e["estado"] == "pausa" and e["pausa_hasta"] and e["pausa_hasta"] <= ahora():
             con.execute("UPDATE espacios SET estado='encendido', motivo='', pausa_hasta=NULL WHERE id=?", (e["id"],))
-    if n.paro(con)["activo"] or con.execute(f"SELECT 1 FROM corridas WHERE ({n.ACTIVA}) OR ({n.EN_FILA})").fetchone() \
-            or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
+        elif e["estado"] == "encendido" and integraciones.espera(con, e["id"])[1]:
+            pausar(con, e["id"], "Hay ramas sin juntar desde hace más de una hora. Revisa el integrador.")
+    if n.paro(con)["activo"] or n.activa_en(con, carril) or con.execute(f"SELECT 1 FROM corridas WHERE {n.EN_FILA}").fetchone() \
+            or n._corre_en(con, carril):
         return None
     # Primero el que lleva más tiempo sin ronda, para que uno no deje sin turno a los demás.
     for e in con.execute("SELECT * FROM espacios WHERE estado='encendido' ORDER BY "
                          "(SELECT COALESCE(MAX(c.id),0) FROM corridas c WHERE c.espacio_id=espacios.id), id").fetchall():
         if not impedimento(con, cfg, e):
-            return _crear_ronda(con, cfg, e)
+            return _crear_ronda(con, cfg, e, carril)
     return None
 
 
-def _crear_ronda(con, cfg, e):
+def _crear_ronda(con, cfg, e, carril):
     c, ronda, t = n.j(e["config"]), e["rondas"] + 1, ahora()
     conf = _config_ronda(con, cfg, e, c, ronda)
-    cid = con.execute("INSERT INTO corridas(objetivo,perfil,estado,config,origen,creada,aprobada,activada,espacio_id) "
-                      "VALUES(?,?,'aprobada',?,'espacio',?,?,?,?)",
-                      (f"Ronda {ronda} · {c['nombre']}", MODO, n._d(conf), t, t, t, e["id"])).lastrowid
+    cid = con.execute("INSERT INTO corridas(objetivo,perfil,estado,config,origen,creada,aprobada,activada,espacio_id,carril) "
+                      "VALUES(?,?,'aprobada',?,'espacio',?,?,?,?,?)",
+                      (f"Ronda {ronda} · {c['nombre']}", MODO, n._d(conf), t, t, t, e["id"], carril)).lastrowid
     a = _agente(con, c["coordinador"], "El coordinador")
     n._crear_tarea(con, cid, a, conf, f"{a['nombre']}: reparte la ronda {ronda}", "", _repo(a, c["repo"]))
     # Los mensajes de la persona van a una sola ronda, salvo que esa no haya llegado a repartirse.
@@ -321,6 +336,8 @@ def papel(conf, aid):
 def cupo(con, conf):
     """Encargos que caben: el máximo por ronda y lo que queda de las tareas del día, dejando lugar al crítico."""
     c = n.j(fila(con, conf["espacio"]["id"])["config"])
+    if n.a_fondo(con):
+        return c["limites"]["max_encargos"]
     quedan = c["limites"]["tareas_dia"] - hoy(con, conf["espacio"]["id"], conf["zona_horaria"])["tareas"] - bool(c["critico"])
     return max(0, min(c["limites"]["max_encargos"], quedan))
 
@@ -375,6 +392,7 @@ def al_cerrar_tarea(con, t):
     eid = c["espacio_id"]
     if t["estado"] == "terminada":
         con.execute("UPDATE espacios SET fallas=0 WHERE id=?", (eid,))
+        integraciones.anotar(con, t, eid, n.j(fila(con, eid)["config"]))
         que = papel(n.j(c["config"]), t["agente"])
         if que != "coordina":      # la revisión va completa; lo demás, resumido
             _mensaje(con, eid, "entrega", t["agente"], breve(t, 1200) if que == "trabaja" else
@@ -424,6 +442,16 @@ def escribir(con, eid, texto):
     registrar(con, "panel", "espacio_mensaje")
     if e["estado"] == "pausa" and e["pausa_hasta"]:
         con.execute("UPDATE espacios SET estado='encendido', motivo='', pausa_hasta=NULL, vacias=0 WHERE id=?", (eid,))
+
+
+def sin_descanso(con, eid):
+    """La persona no quiere esperar el descanso entre rondas. Los topes del día y del uso siguen igual."""
+    if fila(con, eid)["estado"] != "encendido":
+        raise n.ErrorNegocio("Primero enciende el espacio.")
+    if _pendiente(con, eid):
+        raise n.ErrorNegocio("Ya hay una ronda en marcha.")
+    con.execute("UPDATE espacios SET encendido=? WHERE id=?", (ahora() + 1, eid))
+    registrar(con, "panel", "espacio_sin_descanso", str(eid))
 
 
 def nota(con, t, conf, texto, para):
@@ -522,6 +550,8 @@ def instrucciones(con, t, conf, de_esta_ronda):
     if notas:
         partes.append("MENSAJES DEL EQUIPO PARA TI\n" + "\n".join(
             f"[{m['autor']}{' a ti' if m['para'] else ' a todos'}, ronda {m['ronda']}]\n{citar(m['texto'], 700)}" for m in notas))
+    if not WEB & set(n.j(t["herramientas"])) and (ramas := integraciones.para_agentes(con, eid, citar, _linea)):
+        partes.append(ramas)
     if tarjetas := _tarjetas(con, eid):
         partes.append(tarjetas)
     todas = _anteriores(con, c)
@@ -548,11 +578,11 @@ def _tarjetas(con, eid):
         return con.execute(f"SELECT h.* FROM hallazgos h JOIN corridas c ON c.id=h.corrida_id WHERE c.espacio_id=? AND {donde} LIMIT ?", (eid, tope)).fetchall()
     decididas = titulos("h.estado<>'nuevo' ORDER BY h.resuelto DESC", 20)
     nuevas = titulos("h.estado='nuevo' ORDER BY h.id DESC", 20)
-    renglon = lambda h: f"> - {_linea(h['titulo'], 160)}" + (f" · nota: {_linea(h['nota'], 200)}" if h["nota"] else "")
+    renglon = lambda h: f"> - #{h['id']} {_linea(h['titulo'], 160)}" + (f" · nota: {_linea(h['nota'], 200)}" if h["nota"] else "")
     partes = [f"{nombre}\n" + "\n".join(map(renglon, lista)) for nombre, lista in (
         ("Las usó, las mandó arreglar o las aprobó:", [h for h in decididas if h["estado"] != "descartado"]),
-        ("Las descartó, no insistas:", [h for h in decididas if h["estado"] == "descartado"]),
-        ("Todavía no las decide, no las repitas:", nuevas)) if lista]
+        ("Las descartó, no insistas:", [h for h in decididas if h["estado"] == "descartado" and not h["neutra"]]),
+        ("Todavía no las decide, no las repitas. Si una ya no vale, pon su número en «reemplaza» de la nueva:", nuevas)) if lista]
     return "QUÉ HIZO LA PERSONA CON LO QUE LE ENTREGARON\n" + "\n".join(partes) if partes else ""
 
 
@@ -568,18 +598,20 @@ def situacion(con, cfg, e):
     if c and c["estado"] != "pausada":
         t = con.execute("SELECT titulo FROM tareas WHERE corrida_id=? AND estado='corriendo'", (c["id"],)).fetchone()
         return f"Ronda {n.j(c['config'])['espacio']['ronda']}. " + (f"Trabajando en: {t['titulo']}" if t else c["motivo"] or "Por empezar la siguiente tarea.")
-    if not c and (otra := con.execute(f"SELECT id FROM corridas WHERE ({n.ACTIVA}) OR ({n.EN_FILA}) LIMIT 1").fetchone()):
-        return f"Espera a que termine la corrida #{otra['id']}, que va antes."
+    van = con.execute(f"SELECT id FROM corridas WHERE ({n.ACTIVA}) OR ({n.EN_FILA}) ORDER BY id").fetchall()
+    if not c and len(van) >= max(1, len(n.carriles_vivos(con))):
+        return f"Espera a que termine la corrida #{van[0]['id']}, que va antes." if len(van) == 1 else f"Espera su turno: ya trabajan {len(van)} a la vez."
     return impedimento(con, cfg, e) or "Listo. La siguiente ronda empieza en unos segundos."
 
 
 def ver(con, cfg, e, detalle=False):
     c = n.j(e["config"])
     ronda = _pendiente(con, e["id"])
-    d = {"id": e["id"], **c, "estado": e["estado"], "situacion": situacion(con, cfg, e), "pausa_hasta": e["pausa_hasta"], "rondas": e["rondas"],
+    d = {"id": e["id"], "integrar": "no", **c, "estado": e["estado"], "situacion": situacion(con, cfg, e), "pausa_hasta": e["pausa_hasta"], "rondas": e["rondas"],
          "hoy": hoy(con, e["id"], cfg.zona_horaria), "corrida_id": ronda and ronda["id"], "encendido": e["encendido"]}
     if detalle:
         nombres = {a["id"]: a for a in con.execute("SELECT * FROM agentes")}
+        d["integraciones"] = integraciones.de_espacio(con, e["id"])
         d.update(tablero=e["tablero"], tablero_en=e["tablero_en"], version=version(con, c), permitido=_permitido(con), topes=_topes(con, c), agentes=[
             {"id": a, "papel": papel({"espacio": c}, a), **({"nombre": nombres[a]["nombre"], "descripcion": nombres[a]["descripcion"],
              "activo": bool(nombres[a]["activo"]), "navega": bool(WEB & set(n.j(nombres[a]["herramientas"])))} if a in nombres else

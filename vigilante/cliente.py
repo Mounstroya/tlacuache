@@ -158,6 +158,10 @@ class Latido(threading.Thread):
         with self.candado:
             return (self.respuesta or {}).get("corrida")
 
+    def a_fondo(self):
+        with self.candado:
+            return (self.respuesta or {}).get("a_fondo")
+
     def impedimento(self):
         with self.candado:
             if self.fallas >= FALLAS_MAX:

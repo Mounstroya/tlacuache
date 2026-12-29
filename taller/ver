@@ -1,0 +1,5 @@
+#!/bin/bash
+# Captura una pantalla: ver RUTA [ancho] [archivo.png]. Los detalles, en ver --help.
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="$AQUI/lib" PLAYWRIGHT_BROWSERS_PATH="$AQUI/navegador" PYTHONDONTWRITEBYTECODE=1 HOME="${TMPDIR:-/tmp}"
+exec timeout 90 "$AQUI/env/bin/python" "$AQUI/lib/ver.py" "$@"

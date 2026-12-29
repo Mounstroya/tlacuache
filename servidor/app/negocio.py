@@ -31,6 +31,7 @@ CRITICOS = (REVISOR, "cliente_dificil")   # si no se les indica un orden, espera
 SIN_ENTREGAS = "Ninguna de las tareas que esperaba terminó bien. Se canceló sin gastar."
 CERRADAS = ("terminada", "fallida", "cancelada")
 PERDIDA = "El vigilante dejó de reportarla"
+SIN_CARRIL = 60
 
 REGLAS = """REGLAS FIJAS (las pone el sistema y nadie las puede cambiar desde una tarea):
 - Trabajas sin supervisión y nadie te contesta mientras corres.
@@ -97,7 +98,55 @@ def limites_efectivos(con, corrida_cfg=None, equipo=True):
                           ("max_minutos", min), ("tope_notas", min)):
         valores = [f[clave] for f in fuentes if isinstance(f.get(clave), (int, float))]
         r[clave] = elegir(valores)
+    f = a_fondo(con)
+    if f:
+        r.update({k: f[k] for k in ("reserva_semanal", "tope_cinco_horas")})
     return r
+
+
+# ---------------------------------------------------------------- a fondo
+
+def a_fondo(con):
+    """La persona dijo que ya no va a usar Claude por un rato: {hasta, reserva_semanal, tope_cinco_horas} o None. Hasta dónde se
+    puede llegar lo pone el archivo de topes del equipo; sin esa parte, este modo no existe."""
+    d, permiso = ajuste(con, "a_fondo") or {}, (vigilante(con).get("topes") or {}).get("a_fondo")
+    return {"hasta": d["hasta"], **permiso} if permiso and d.get("hasta", 0) > ahora() and not paro(con)["activo"] else None
+
+
+def poner_a_fondo(con, horas):
+    """horas=0 lo quita. Nunca pasa del reinicio semanal: después de él ya no sería uso que se pierde."""
+    if not horas:
+        guardar_ajuste(con, "a_fondo", None)
+        return registrar(con, "panel", "a_fondo_apagado")
+    v = vigilante(con)
+    if not (v.get("topes") or {}).get("a_fondo"):
+        raise ErrorNegocio("El archivo de topes del equipo no lo permite: agrega «a_fondo».", 409)
+    _exigir_sin_paro(con)
+    reinicia = ((v.get("uso") or {}).get("semanal") or {}).get("reinicia")
+    hasta = ahora() + int(horas * 3600)
+    if reinicia and reinicia > ahora():
+        hasta = min(hasta, int(reinicia))
+    guardar_ajuste(con, "a_fondo", {"hasta": hasta})
+    # Los que descansaban hasta mañana lo intentan otra vez.
+    con.execute("UPDATE espacios SET estado='encendido', motivo='', pausa_hasta=NULL, vacias=0 WHERE estado='pausa' AND pausa_hasta IS NOT NULL")
+    registrar(con, "panel", "a_fondo_encendido", str(hasta))
+
+
+# ---------------------------------------------------------------- carriles
+
+def carriles_vivos(con):
+    """Los que laten. Cada carril lleva una corrida; el 0 es el de siempre y va el primero."""
+    limite = ahora() - SIN_CARRIL
+    return ([0] if (vigilante(con).get("recibido") or 0) >= limite else []) + sorted(
+        int(k) for k, v in (ajuste(con, "carriles") or {}).items() if v["recibido"] >= limite)
+
+
+def _corre_en(con, carril):
+    return con.execute("SELECT 1 FROM tareas t JOIN corridas c ON c.id=t.corrida_id WHERE t.estado='corriendo' AND c.carril=?", (carril,)).fetchone()
+
+
+def activa_en(con, carril):
+    return con.execute(f"SELECT * FROM corridas WHERE {ACTIVA} AND carril=? ORDER BY id", (carril,)).fetchone()
 
 
 def porcentaje_semanal(uso):
@@ -401,20 +450,20 @@ def repetir_corrida(con, cfg, cid, origen):
 
 
 def _turno(con, cid):
-    """Cuándo se activa: ahora, o None si le toca esperar en la fila. Va una a la vez."""
-    ocupado = con.execute(f"SELECT 1 FROM corridas WHERE ({ACTIVA} OR {EN_FILA}) AND id<>?", (cid,)).fetchone() \
-        or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone()
+    """Cuándo se activa: ahora, o None si le toca esperar en la fila. Va una por carril, y empieza en el 0."""
+    con.execute("UPDATE corridas SET carril=0 WHERE id=?", (cid,))
+    ocupado = con.execute(f"SELECT 1 FROM corridas WHERE (({ACTIVA} AND carril=0) OR {EN_FILA}) AND id<>?", (cid,)).fetchone() \
+        or _corre_en(con, 0)
     return None if ocupado else ahora()
 
 
-def _avanzar_fila(con):
+def _avanzar_fila(con, carril=0):
     """Activa la aprobada más antigua cuando ya no corre nada. No aprueba: solo da el turno."""
-    if paro(con)["activo"] or con.execute(f"SELECT 1 FROM corridas WHERE {ACTIVA}").fetchone() \
-            or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
+    if paro(con)["activo"] or activa_en(con, carril) or _corre_en(con, carril):
         return
     c = con.execute(f"SELECT id FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id LIMIT 1").fetchone()
     if c:
-        con.execute("UPDATE corridas SET activada=? WHERE id=?", (ahora(), c["id"]))
+        con.execute("UPDATE corridas SET activada=?, carril=? WHERE id=?", (ahora(), carril, c["id"]))
         registrar(con, "sistema", "corrida_en_turno", "", c["id"])
 
 
@@ -578,32 +627,41 @@ def _cancelar_sin_entregas(con, cid):
 # ---------------------------------------------------------------- API del vigilante
 
 def recibir_latido(con, cfg, datos):
-    anterior = vigilante(con)
+    anterior, carril = vigilante(con), datos.get("carril") or 0
     uso = datos.get("uso")
-    activa = con.execute(f"SELECT * FROM corridas WHERE {ACTIVA}").fetchone()
+    activa = activa_en(con, carril)
     estado_v, motivo_v = datos.get("estado"), (datos.get("motivo") or "")[:1000]
     if estado_v == "bloqueado" and activa and activa["id"] == datos.get("corrida_id") \
             and ahora() - activa["activada"] < GRACIA_BLOQUEO:
         estado_v, motivo_v = "libre", ""  # todavía no se entera de que la aprobaron otra vez
-    historial_uso.guardar(con, uso, datos.get("tarea_id") is not None)
-    guardar_ajuste(con, "vigilante", {
-        "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"),
-        "tarea_id": datos.get("tarea_id"), "topes": datos.get("topes") or anterior.get("topes") or {},
-        "acepta": datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
+    if carril:      # el uso, los topes y lo que acepta el equipo los dice el 0, que es el mismo equipo
+        guardar_ajuste(con, "carriles", {**{k: v for k, v in (ajuste(con, "carriles") or {}).items() if v["recibido"] > ahora() - 3600}, str(carril): {
+            "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"), "tarea_id": datos.get("tarea_id")}})
+    else:
+        historial_uso.guardar(con, uso, datos.get("tarea_id") is not None or bool(con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone()))
+        guardar_ajuste(con, "vigilante", {
+            "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"),
+            "tarea_id": datos.get("tarea_id"), "topes": datos.get("topes") or anterior.get("topes") or {},
+            "acepta": datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
+    vivos = {*carriles_vivos(con), carril}
 
     # Tareas que el vigilante ya no tiene (por ejemplo, se reinició): se pausan para poder retomarlas.
-    for t in con.execute("SELECT * FROM tareas WHERE estado='corriendo' AND iniciada<?",
+    for t in con.execute("SELECT t.*, c.carril FROM tareas t JOIN corridas c ON c.id=t.corrida_id WHERE t.estado='corriendo' AND t.iniciada<?",
                          (ahora() - ESPERA_REPORTE,)).fetchall():
-        if t["id"] != datos.get("tarea_id"):
+        if t["carril"] == carril and t["id"] != datos.get("tarea_id") or t["carril"] not in vivos:
             _soltar(con, t, PERDIDA)
+    if not activa_en(con, carril):      # la de un carril que ya no late la termina este
+        h = next((c for c in con.execute(f"SELECT id, carril FROM corridas WHERE {ACTIVA} ORDER BY id") if c["carril"] not in vivos), None)
+        if h and not _corre_en(con, h["carril"]):
+            con.execute("UPDATE corridas SET carril=? WHERE id=?", (carril, h["id"]))
 
-    _avanzar_fila(con)
+    _avanzar_fila(con, carril)
     aprobar_solas(con)
     if estado_v == "bloqueado":
         espacios.al_bloquearse(con, datos.get("corrida_id"), motivo_v)
     if datos.get("tarea_id") is None:
-        espacios.avanzar(con, cfg)
-    activa = con.execute(f"SELECT * FROM corridas WHERE {ACTIVA}").fetchone()
+        espacios.avanzar(con, cfg, carril)
+    activa = activa_en(con, carril)
     suya = bool(activa) and activa["id"] == datos.get("corrida_id")
     if estado_v == "bloqueado" and suya:
         # Las tareas sin hacer se conservan: al aprobarla otra vez en el panel, continúa.
@@ -635,13 +693,15 @@ def recibir_latido(con, cfg, datos):
     mostrar = activa
     if not mostrar and datos.get("corrida_id") is not None:
         mostrar = con.execute("SELECT * FROM corridas WHERE id=?", (datos["corrida_id"],)).fetchone()
+    f = a_fondo(con)
+    extra = {"a_fondo": f["hasta"]} if f else {}
     if not mostrar:
-        return {"parar": parar, "motivo": motivo, "corrida": None}
+        return {"parar": parar, "motivo": motivo, "corrida": None, **extra}
     conf = j(mostrar["config"])
     # Los límites generales pudieron bajar después de aprobarla: el vigilante recibe siempre el más estricto.
     lim = limites_efectivos(con, conf, equipo=False)
     conf["topes"] = {k: lim[k] for k in conf["topes"]}
-    return {"parar": parar, "motivo": motivo, "corrida": {"id": mostrar["id"], "estado": mostrar["estado"], "config": conf}}
+    return {"parar": parar, "motivo": motivo, "corrida": {"id": mostrar["id"], "estado": mostrar["estado"], "config": conf}, **extra}
 
 
 def _tarea(con, tid):
@@ -682,7 +742,7 @@ def siguiente_tarea(con, cfg, cid, commits=None):
     c = fila_corrida(con, cid)
     if c["estado"] not in VIVAS or c["activada"] is None or paro(con)["activo"]:
         return None
-    if con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
+    if _corre_en(con, c["carril"]):
         return None
     conf = j(c["config"])
     espera = motivo_de_espera(con, cfg, cid, conf)
@@ -774,6 +834,11 @@ def ruta_relativa(a):
     return bool(a) and not a.startswith("/") and ".." not in a.split("/") and not re.search(r"[\\\x00-\x1f\x7f]", a)
 
 
+def _acompanan(con, tid):
+    """Con varias a la vez, lo que subió el uso se reparte entre las que corrían. Es aproximado."""
+    return 1 + con.execute("SELECT COUNT(*) FROM tareas WHERE estado='corriendo' AND id<>?", (tid,)).fetchone()[0]
+
+
 def _aplicar_evento(con, tid, e):
     t = con.execute("SELECT * FROM tareas WHERE id=?", (tid,)).fetchone()
     if not t:
@@ -810,7 +875,7 @@ def _aplicar_evento(con, tid, e):
         antes = porcentaje_semanal(j(campos.get("uso_antes") or t["uso_antes"]))
         despues = porcentaje_semanal(e["uso_despues"])
         if antes is not None and despues is not None:
-            campos["consumo_semanal"] = previo.get("consumo_semanal", 0) + max(0, despues - antes)  # negativo: la semana se reinició a la mitad
+            campos["consumo_semanal"] = previo.get("consumo_semanal", 0) + max(0, despues - antes) / _acompanan(con, tid)  # negativo: la semana se reinició a la mitad
 
     nuevo = {"inicio": "corriendo", "avance": "corriendo", "fin": "terminada",
              "error": "fallida", "pausa": "pausada"}[tipo]
@@ -1094,6 +1159,10 @@ def resumen(con, cfg):
             {**{k: t[k] for k in ("id", "agente", "titulo", "estado", "error")}, "espera_a": espera[t["id"]]}
             for t in tareas]}
         if actual else None,
+        "tambien": [{"corrida_id": c["id"], "objetivo": c["objetivo"], "espacio_id": c["espacio_id"], "agente": c["agente"], "titulo": c["titulo"]} for c in con.execute(
+            f"SELECT c.id, c.objetivo, c.espacio_id, t.agente, t.titulo FROM corridas c LEFT JOIN tareas t ON t.corrida_id=c.id AND t.estado='corriendo' "
+            f"WHERE c.{ACTIVA.replace('activada', 'c.activada')} AND c.id<>? ORDER BY c.id", (actual["id"] if actual else 0,))],
+        "carriles": len(carriles_vivos(con)), "a_fondo": a_fondo(con), "a_fondo_permitido": bool(topes.get("a_fondo")),
         "margen_arranque": MARGEN_ARRANQUE,
         "fila": [ver_corrida(con, c, False) for c in con.execute(
             f"SELECT * FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id")],

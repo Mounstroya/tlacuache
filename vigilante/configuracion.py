@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,7 +18,7 @@ COMANDOS_PROHIBIDOS = {"sudo", "su", "docker", "podman", "systemctl", "ssh", "sc
 RED_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 PREDETERMINADOS = {
-    "servidor_url": None, "archivo_token": None, "archivo_topes": None, "carpeta_datos": None,
+    "servidor_url": None, "archivo_token": None, "archivo_topes": None, "carpeta_datos": None, "carpeta_salida": None,
     "claude": "claude", "carpeta_claude": None, "aislamiento": "bwrap", "modo_pruebas": False,
     "modelos": ["haiku", "sonnet", "opus"], "modelo": "sonnet",
     "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"],
@@ -85,6 +86,8 @@ def cargar_config(ruta):
         if not isinstance(cfg[clave], str) or not cfg[clave]:
             raise ErrorConfiguracion("Falta «{}»".format(clave))
         cfg[clave] = str((ruta.parent / os.path.expanduser(cfg[clave])).resolve())
+    if cfg["carpeta_salida"] is not None and not os.path.isabs(str(cfg["carpeta_salida"])):
+        raise ErrorConfiguracion("«carpeta_salida» lleva una ruta absoluta")
     if cfg["carpeta_claude"]:
         cfg["carpeta_claude"] = str(Path(cfg["carpeta_claude"]).expanduser().resolve())
     if cfg["aislamiento"] not in ("bwrap", "ninguno"):
@@ -177,13 +180,25 @@ def cargar_topes(ruta):
     """Los topes duros deben estar completos: si falta uno, no se arranca."""
     dato = leer_json(ruta)
     esperadas = set(REGLAS_TOPES) | {"automatico_permitido"}
-    if set(dato) != esperadas:
+    if set(dato) - {"a_fondo"} != esperadas:
         raise ErrorConfiguracion("El archivo de topes debe tener exactamente: " + ", ".join(sorted(esperadas)))
     for k in REGLAS_TOPES:
         _numero(k, dato[k])
     if not isinstance(dato["automatico_permitido"], bool):
         raise ErrorConfiguracion("automatico_permitido debe ser true o false")
+    f = dato.get("a_fondo")
+    if f is not None and (not isinstance(f, dict) or set(f) != {"reserva_semanal", "tope_cinco_horas"}
+                          or not 1 <= _numero("reserva_semanal", f["reserva_semanal"]) or not _numero("tope_cinco_horas", f["tope_cinco_horas"]) <= 99):
+        raise ErrorConfiguracion("«a_fondo» lleva reserva_semanal (1 o más) y tope_cinco_horas (99 o menos)")
     return dato
+
+
+def topes_de_ahora(duros, hasta):
+    """Los duros, o los de «a_fondo» mientras la persona lo tenga puesto en el panel."""
+    r = {k: v for k, v in duros.items() if k != "a_fondo"}
+    if duros.get("a_fondo") and isinstance(hasta, (int, float)) and hasta > time.time():
+        r.update(duros["a_fondo"])
+    return r
 
 
 def combinar_topes(duros, config_corrida):

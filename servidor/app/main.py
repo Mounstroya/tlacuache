@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import avisos, mcps, panel_api, vigilante_api
+from . import avisos, integrador_api, mcps, panel_api, vigilante_api
 from .config import Config, desde_entorno
 from .db import Base
 from .negocio import ErrorNegocio
@@ -101,6 +101,7 @@ def crear_app(cfg: Config | None = None):
         return {"ok": True}
 
     app.include_router(vigilante_api.rutas)
+    app.include_router(integrador_api.rutas)
     app.include_router(panel_api.abiertas)
     app.include_router(panel_api.rutas)
 

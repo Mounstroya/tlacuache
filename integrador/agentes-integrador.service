@@ -1,0 +1,35 @@
+# instalar.sh la copia, pero NO la activa ni la arranca.
+[Unit]
+Description=Integrador de agentes: lleva sus ramas a GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agentes-integrador
+Group=agentes-integrador
+ExecStart=/usr/bin/python3 -I /opt/agentes/integrador/integrador.py correr --config /etc/agentes-integrador/config.local.json
+WorkingDirectory=/var/lib/agentes-integrador
+Environment=HOME=/var/lib/agentes-integrador PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=60
+KillMode=mixed
+
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryMax=2G
+TasksMax=400
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+ReadWritePaths=/var/lib/agentes-integrador
+InaccessiblePaths=-/var/lib/agentes -/etc/agentes -/run/docker.sock -/var/run/docker.sock -/run/containerd
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

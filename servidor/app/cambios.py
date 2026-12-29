@@ -83,6 +83,8 @@ def evaluar(con, tipo, cambio, panel=False):
         campos = ("id", "nombre", "descripcion", "instrucciones", "modelo", "herramientas", "max_turnos",
                   "max_minutos", "activo")
         _solo(cambio, campos)
+        if cambio.get("id") in espacios.RESERVADOS:
+            raise ErrorNegocio(f"«{cambio['id']}» es un nombre reservado del panel. Usa otro id.", 422)
         f = con.execute("SELECT * FROM agentes WHERE id=?", (_id(cambio.get("id")),)).fetchone()
         if f:
             antes = {**{k: f[k] for k in campos}, "herramientas": j(f["herramientas"]), "activo": bool(f["activo"])}
@@ -169,7 +171,7 @@ def _guardar(con, tipo, f, actor):
                     "descripcion=excluded.descripcion, agentes=excluded.agentes, activo=excluded.activo",
                     (f["id"], f["nombre"], f["descripcion"], d(f["agentes"]), f["activo"]))
     elif tipo == "espacio":
-        return espacios.guardar(con, {k: f[k] for k in espacios.CAMPOS}, f["id"], actor)
+        return espacios.guardar(con, {k: f[k] for k in espacios.CAMPOS if k in f}, f["id"], actor)
     registrar(con, actor, "configuracion", f"{tipo} {f.get('id') or f.get('nombre') or ''}".strip())
 
 

@@ -154,23 +154,27 @@ def validar_tarea(t, cfg, repos_servidor):
 
 
 class Vigilante:
-    def __init__(self, cfg, cliente, medidor=None, tiempos=Tiempos):
+    def __init__(self, cfg, cliente, medidor=None, tiempos=Tiempos, carril=0):
         os.umask(0o077)
         self.cfg, self.t = cfg, tiempos
         self.datos = Path(cfg["carpeta_datos"])
         for d in ("", "trabajo", "entregas", "privada", "registros"):
             (self.datos / d).mkdir(parents=True, exist_ok=True)
+        # Las carpetas son de todos los carriles: cada tarea tiene su número. El estado y el buzón, de cada uno.
+        self.carril = carril
+        self.propio = self.datos / "carriles" / str(carril) if carril else self.datos
+        self.propio.mkdir(parents=True, exist_ok=True)
         self.cliente = cliente
         self.medidor = medidor or Medidor(cfg)
         self.salir = threading.Event()
         self.candado = threading.Lock()
         self.situacion = {"corrida_id": None, "tarea_id": None, "estado": "libre", "motivo": None}
         self._ultima_limpieza, self._por_uso = None, False
-        self.ruta_estado = self.datos / "estado.json"
+        self.ruta_estado = self.propio / "estado.json"
         self.estado = {"corridas": {}, "tareas": {}, "en_curso": None}
         if self.ruta_estado.exists():
             self.estado.update(json.loads(self.ruta_estado.read_text(encoding="utf-8")))
-        self.buzon = Buzon(cliente, str(self.datos), self.registrar)
+        self.buzon = Buzon(cliente, str(self.propio), self.registrar)
         self.latido = Latido(cliente, self.armar_latido, self.buzon, self.registrar, tiempos.latido)
         self._ultimo_aviso = None
 
@@ -200,7 +204,8 @@ class Vigilante:
 
     def topes(self):
         corrida = self.latido.corrida()
-        return configuracion.combinar_topes(configuracion.cargar_topes(self.cfg["archivo_topes"]),
+        return configuracion.combinar_topes(configuracion.topes_de_ahora(
+            configuracion.cargar_topes(self.cfg["archivo_topes"]), self.latido.a_fondo()),
                                             corrida.get("config") if corrida else None)
 
     def uso(self, topes=None):
@@ -219,7 +224,7 @@ class Vigilante:
             topes = duros
         with self.candado:
             s = dict(self.situacion)
-        return dict(s, uso=self.uso(topes)[0], topes=duros, acepta=configuracion.aceptadas(self.cfg))
+        return dict(s, carril=self.carril, uso=self.uso(topes)[0], topes=duros, acepta=configuracion.aceptadas(self.cfg))
 
     # ---- decisiones ----
 
@@ -246,8 +251,8 @@ class Vigilante:
             topes = self.topes()
         except ErrorConfiguracion as e:
             return "pausa", str(e)
-        if topes["max_paralelo"] < 1:
-            return "pausa", "max_paralelo está en 0"
+        if topes["max_paralelo"] <= self.carril:
+            return "pausa", "max_paralelo está en {:g}".format(topes["max_paralelo"])
         modo = (c.get("config") or {}).get("modo")
         if modo not in MODOS_CON_PERSONA and not topes["automatico_permitido"]:
             return "pausa", "El modo «{}» no está permitido en los topes".format(modo)
@@ -467,13 +472,26 @@ class Vigilante:
         self.guardar()
         return trabajo, None
 
+    def ficha_de(self, tid):
+        """La ficha de una tarea, aunque la haya hecho otro carril."""
+        if tid in self.estado["tareas"]:
+            return self.estado["tareas"][tid]
+        for ruta in [self.datos / "estado.json"] + sorted(self.datos.glob("carriles/*/estado.json")):
+            try:
+                f = json.loads(ruta.read_text(encoding="utf-8"))["tareas"].get(tid)
+            except (OSError, ValueError, KeyError):
+                continue
+            if f:
+                return f
+        return None
+
     def _previas(self, t, trabajo):
         """[(entrega, destino)] para montar en solo lectura.
 
         La corrida y el espacio de cada entrega salen de la ficha local, no de lo que diga el servidor."""
         r, base = [], trabajo / "previas"
         for tid in t["previas"] + [x for x in t["previas_espacio"] if x not in t["previas"]]:
-            f = self.estado["tareas"].get(tid)
+            f = self.ficha_de(tid)
             if f and f.get("corrida") != t["corrida"] and tid in t["previas"]:
                 raise ErrorTarea("La entrega {} es de otra corrida".format(tid))
             if f and tid not in t["previas"] and f.get("espacio") != t["espacio"] or tid not in t["previas"] and t["espacio"] is None:
@@ -572,6 +590,11 @@ class Vigilante:
         if t["repo"]:
             r["archivos"] = repos.entregar_repo(self.cfg, trabajo, privada, entrega, "agente/" + t["id"], ficha["base"])
             r["rama"] = "agente/" + t["id"] if r["archivos"] else None
+            if self.cfg["carpeta_salida"] and r["archivos"]:
+                try:
+                    repos.dejar_salida(self.cfg["carpeta_salida"], entrega, t["id"])
+                except OSError as e:        # el trabajo ya está guardado: que no se pierda por esto
+                    print("No se pudo dejar la rama para el integrador: {}".format(e), file=sys.stderr, flush=True)
         else:
             r["archivos"] = repos.entregar_archivos(trabajo, entrega)
         return dict(r, tipo="fin")
@@ -787,9 +810,59 @@ def revisar(cfg):
     return 1 if mal else 0
 
 
+class Carriles:
+    """Abre un proceso por tarea que se pueda hacer a la vez, según «max_paralelo». Son procesos y no hilos porque al terminar una
+    tarea se cierra todo lo que dejó vivo, y eso no debe alcanzar a las demás."""
+    ESPERA = 30
+
+    def __init__(self, cfg, ruta, orden=None):
+        self.cfg, self.fin, self.abiertos, self.antes = cfg, threading.Event(), {}, {}
+        self.orden = orden or [sys.executable] + ["-I"] * sys.flags.isolated + [os.path.realpath(sys.argv[0]), "correr", "--config", ruta, "--carril"]
+
+    def cuantos(self):
+        try:
+            return max(1, int(configuracion.cargar_topes(self.cfg["archivo_topes"])["max_paralelo"]))
+        except ErrorConfiguracion:
+            return max(1, len(self.abiertos))       # a medio editar: cada carril ya se detiene por su cuenta
+
+    def paso(self):
+        """El código con que debe terminar todo, o None para seguir."""
+        cuantos = self.cuantos()
+        for k, p in list(self.abiertos.items()):
+            if p.poll() is not None:
+                if k == 0:
+                    return p.returncode or 1        # systemd lo vuelve a abrir
+                del self.abiertos[k]
+            elif k >= cuantos:
+                p.send_signal(signal.SIGTERM)
+        for k in range(cuantos):
+            if k not in self.abiertos and time.monotonic() - self.antes.get(k, -self.ESPERA) >= self.ESPERA:
+                self.antes[k] = time.monotonic()
+                self.abiertos[k] = subprocess.Popen(self.orden + [str(k)], stdin=subprocess.DEVNULL)
+        return None
+
+    def correr(self):
+        for s in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(s, lambda *_: self.fin.set())
+        codigo = None
+        while not self.fin.is_set() and codigo is None:
+            codigo = self.paso()
+            self.fin.wait(2)
+        for p in self.abiertos.values():
+            if p.poll() is None:
+                p.send_signal(signal.SIGTERM)
+        for p in self.abiertos.values():
+            try:
+                p.wait(100)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        return codigo or 0
+
+
 def principal(argumentos=None):
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("accion", choices=("correr", "uso", "revisar"))
+    a.add_argument("--carril", type=int, help=argparse.SUPPRESS)      # lo pone «correr» al abrir cada uno
     a.add_argument("--config", default=str(Path(__file__).resolve().parent / "config.local.json"))
     o = a.parse_args(argumentos)
     try:
@@ -803,8 +876,11 @@ def principal(argumentos=None):
     except ErrorConfiguracion as e:
         print("Error: {}".format(e), file=sys.stderr)
         return 2
-    v = Vigilante(cfg, cliente)
-    with open(str(v.datos / "vigilante.lock"), "w") as candado:
+    if o.carril is None:
+        return Carriles(cfg, o.config).correr()
+    proceso.morir_con_el_padre()
+    v = Vigilante(cfg, cliente, carril=o.carril)
+    with open(str(v.propio / "vigilante.lock"), "w") as candado:
         try:
             fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:

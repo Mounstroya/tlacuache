@@ -47,7 +47,8 @@ def test_config_del_contrato(m):
     r = m.c.get("/api/vigilante/config", headers={"Authorization": "Bearer " + "v" * 40}).json()
     assert {"repos", "perfiles", "agentes"} <= set(r)
     assert {a["id"] for a in r["agentes"]} == {"marketing", "vendedor", "videos", "programador", "revisor", "producto",
-                                                "directora", "prospectos", "mensajes", "creativo", "buscador", "numeros", "cliente_dificil"}
+                                                "directora", "prospectos", "mensajes", "creativo", "buscador", "numeros", "cliente_dificil",
+                                                "jefa_desarrollo", "nucleo", "interfaz", "probador", "mejoras", "explorador", "inventor"}
     assert {p["id"] for p in r["perfiles"]} == {"marketing", "ventas", "videos", "codigo", "mixto", "consultoria"}
 
 

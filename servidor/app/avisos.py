@@ -242,7 +242,7 @@ def pendientes(con, cfg):
                 lista.append(_de_evento(e))
         if con.execute("SELECT 1 FROM cambios WHERE id>? AND estado='espera_panel'", (antes["cambio"],)).fetchone():
             lista.append(_aviso("Un cambio espera tu contraseña", "Se pidió desde Claude y afloja una protección."))
-    activa = con.execute(f"SELECT id, activada FROM corridas WHERE {n.ACTIVA}").fetchone()
+    activa = con.execute(f"SELECT id, activada FROM corridas WHERE {n.ACTIVA} ORDER BY carril").fetchone()
     visto = max(n.vigilante(con).get("recibido") or 0, activa["activada"] or 0) if activa else 0
     if not activa or ahora() - visto <= SIN_VIGILANTE:
         hoy["atorada"] = None

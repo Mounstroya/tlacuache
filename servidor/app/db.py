@@ -91,11 +91,18 @@ CREATE TABLE IF NOT EXISTS mensajes(
   tipo TEXT NOT NULL CHECK(tipo IN ('persona','nota','encargo','entrega','sistema')),
   autor TEXT NOT NULL, para TEXT, texto TEXT NOT NULL, creado INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS mensajes_espacio ON mensajes(espacio_id, id);
+CREATE TABLE IF NOT EXISTS integraciones(
+  tarea_id INTEGER PRIMARY KEY REFERENCES tareas(id), espacio_id INTEGER NOT NULL, repo TEXT NOT NULL, rama TEXT NOT NULL,
+  modo TEXT NOT NULL CHECK(modo IN ('pr','unir')),
+  estado TEXT NOT NULL CHECK(estado IN ('pendiente','abierto','unido','cerrado','choque','pruebas','rechazado','sin_cambios')),
+  url TEXT, detalle TEXT NOT NULL DEFAULT '', creada INTEGER NOT NULL, actualizada INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS integraciones_espacio ON integraciones(espacio_id, estado);
 CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, creado INTEGER NOT NULL);
 """
 
 COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos", "coordina"),
-            "corridas": ("sirvio", "comentario", "espacio_id INTEGER"), "notas": ("para",)}  # sin tipo es TEXT
+            "corridas": ("sirvio", "comentario", "espacio_id INTEGER", "carril INTEGER NOT NULL DEFAULT 0"), "notas": ("para",),
+            "hallazgos": ("neutra INTEGER NOT NULL DEFAULT 0",)}  # sin tipo es TEXT
 LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,
                      "max_minutos": 45, "tope_notas": 20}
 

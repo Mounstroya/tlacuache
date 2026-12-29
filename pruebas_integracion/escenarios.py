@@ -477,7 +477,7 @@ class Escenario10(DeEspacio):
         self.descansar()
         c2, t2 = self.ronda(2)
         s = e.sesion(t2["directora"]["id"])
-        for x in ("\nSolo talleres de Puebla", "> Apuesta uno", "> Crítica de la ronda 1", "> - Mensaje uno · nota: Muy largo"):
+        for x in ("\nSolo talleres de Puebla", "> Apuesta uno", "> Crítica de la ronda 1", " Mensaje uno · nota: Muy largo"):
             self.assertIn(x, s["entrada"])
         self.assertIn("Taller ficticio", s["diario"]["previas"].values())       # archivos de la ronda anterior
         self.assertEqual(set(t2), {"directora", "mensajes", "cliente_dificil"})

@@ -7,6 +7,7 @@ import re
 import shutil
 import stat
 import subprocess
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ EXCLUIDOS = "\n".join((".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed2551
 LIMITE_ARCHIVOS = 200 * 1024 * 1024
 CANTIDAD_ARCHIVOS = 2000
 LIMITE_PARCHE = 20 * 1024 * 1024
+DIAS_SALIDA = 30
 CLAVE = re.compile(r"(?:^|/)(?:\.env(?!(?:\.[^/]*)?\.(?:example|ejemplo|sample|template|dist)$)(?:\.[^/]*)?|[^/]*\.(?:pem|key|p12|pfx)"
                    r"|id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|\.credentials\.json|\.git-credentials|\.netrc)$", re.I)
 
@@ -147,6 +149,19 @@ def entregar_repo(cfg, trabajo, privada, entrega, rama, base):
             LIMITE_PARCHE // (1024 * 1024), bundle.name), encoding="utf-8")
         return [bundle.name, aviso.name]
     return [bundle.name, parche.name]
+
+
+def dejar_salida(carpeta, entrega, tid):
+    """Copia el bundle a donde lo lee el integrador, y nada más: las entregas, los registros y la sesión siguen cerrados."""
+    origen, destino = Path(entrega, "entrega.bundle"), Path(carpeta, tid + ".bundle")
+    if origen.is_file():
+        parcial = Path(carpeta, "." + tid + ".parcial")
+        shutil.copyfile(str(origen), str(parcial))
+        os.chmod(str(parcial), 0o640)
+        os.replace(str(parcial), str(destino))
+    for f in Path(carpeta).glob("*.bundle"):
+        if time.time() - f.stat().st_mtime > DIAS_SALIDA * 86400:
+            f.unlink()
 
 
 def entregar_archivos(trabajo, entrega):

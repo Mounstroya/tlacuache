@@ -45,7 +45,7 @@ Se agrupan en cinco perfiles: Ventas, Marketing, Videos, Código y Mixto. Hay ad
 2. La apruebas en el panel. Si quieres, un [espacio](#espacios-un-equipo-que-sigue-solo) o el [modo Automático](#modo-automático) siguen sin preguntarte cada vez.
 3. El vigilante lee tu uso. Si hay margen, pide una tarea y la ejecuta.
 4. Al llegar a un tope, detiene la tarea y guarda la sesión.
-5. Revisas cada resultado en una tarjeta: lo usas, lo mandas arreglar o lo descartas. Nada se publica ni se integra solo.
+5. Revisas cada resultado en una tarjeta y decides con un toque. Nada se publica solo, y el código queda en ramas salvo que conectes [GitHub](#github-ramas-que-se-juntan-solas).
 
 ## Espacios: un equipo que sigue solo
 Un espacio reúne a varios agentes con opiniones distintas para un mismo objetivo. En cada ronda, quien coordina decide y reparte, los demás trabajan y se escriben, y un crítico contesta como comprador difícil. En la siguiente leen qué usaste y qué descartaste.
@@ -55,8 +55,36 @@ Un espacio reúne a varios agentes con opiniones distintas para un mismo objetiv
 - **Descansa** hasta el día siguiente si dos rondas no dejan nada nuevo, y te avisa una vez.
 - **Le escribes** cuando quieras y lo toma en cuenta en la ronda siguiente.
 - **No publica ni contacta a nadie.** Todo llega a tu bandeja.
+- **Empezar ya** se salta el descanso entre rondas, sin pasar de tus topes.
 
-Requiere `"automatico_permitido": true` en `/etc/agentes/topes.json`. El equipo de Consultoría además navega: agrega `"WebSearch"` y `"WebFetch"` a `herramientas` en `/etc/agentes/config.local.json` y ejecuta `sudo systemctl restart agentes-vigilante`. Un ejemplo para llenar está en [agentes/espacios](agentes/espacios/consultoria.json).
+Requiere `"automatico_permitido": true` en `/etc/agentes/topes.json`. El equipo de Consultoría además navega: agrega `"WebSearch"` y `"WebFetch"` a `herramientas` en `/etc/agentes/config.local.json` y ejecuta `sudo systemctl restart agentes-vigilante`. Hay tres para llenar en [agentes/espacios](agentes/espacios): conseguir clientes, desarrollar un sistema y buscar ideas.
+
+### Tus respuestas
+| Botón | Qué pasa |
+|---|---|
+| **Sí, háganlo** | El equipo lo recibe como instrucción en su siguiente ronda. |
+| **Arréglalo** | Un Programador lo corrige en una rama aparte y un Revisor lo revisa. |
+| **Me sirve** / **No me sirve** | Solo les enseña qué te gusta. |
+| **Ya no aplica** | La quita sin calificar a nadie. |
+
+Si un agente corrige algo que ya te había entregado, la tarjeta vieja se quita sola.
+
+## GitHub: ramas que se juntan solas
+Un equipo de desarrollo puede abrir un PR por cada cambio y, si quieres, unirlo cuando pasan las pruebas. Lo hace el **integrador**, un programa aparte y opcional: los agentes nunca ven tu clave de GitHub. Se elige por espacio y viene apagado. Cómo instalarlo: [integrador/README.md](integrador/README.md).
+
+Para que los agentes corran pruebas y vean sus pantallas en un navegador, instala el [taller](taller/README.md).
+
+## Varios a la vez
+De fábrica va una tarea a la vez. Con `"max_paralelo": 3` en `/etc/agentes/topes.json` trabajan hasta tres espacios o corridas al mismo tiempo; dentro de cada uno siguen en orden. El cambio se toma sin reiniciar. Todos comparten tu plan y tus topes: gastan más rápido, no más. Calcula cerca de 1 GB de memoria por tarea y ajusta `MemoryMax` en `systemctl edit agentes-vigilante`.
+
+## A fondo: cuando ya no vas a usar Claude
+El botón **Ya no voy a usar Claude**, en Inicio, pone a los espacios encendidos a gastar lo que te sobra: sin tu reserva, sin descansos y sin máximo de rondas por día. Tú dices por cuánto tiempo y se apaga solo al reiniciarse la semana. Pide tu contraseña. Si se llena la ventana de 5 horas, esperan y siguen.
+
+Hasta dónde llega lo pone `/etc/agentes/topes.json`. Sin esta parte, el botón no aparece:
+```json
+"a_fondo": {"reserva_semanal": 3, "tope_cinco_horas": 97}
+```
+Los topes por tarea, el STOP y la prohibición de uso extra de pago siguen igual, y un equipo que no encuentra nada útil descansa.
 
 ## Modo Automático
 Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se enciende en Ajustes con tu contraseña, también requiere `automatico_permitido` y se apaga con un toque. Aflojar un límite, los permisos que pida un agente y encender un espacio se siguen preguntando.
@@ -145,6 +173,8 @@ Los agentes, perfiles y el equipo de Consultoría ya vienen cargados. Para dar a
 - **Desinstalar.** Borra también corridas, entregas y la sesión de Claude del usuario `agentes`; guarda antes lo que quieras de `/var/lib/agentes/datos/entregas`.
   ```sh
   sudo systemctl disable --now agentes-vigilante
+  sudo systemctl disable --now agentes-integrador 2>/dev/null; sudo userdel agentes-integrador 2>/dev/null
+  sudo rm -rf /etc/systemd/system/agentes-integrador.service /opt/agentes/integrador /etc/agentes-integrador /var/lib/agentes-integrador /var/lib/agentes-salida
   sudo rm -rf /etc/systemd/system/agentes-vigilante.service /etc/systemd/system/agentes-vigilante.service.d
   sudo systemctl daemon-reload
   sudo userdel agentes
@@ -158,6 +188,7 @@ Los agentes, perfiles y el equipo de Consultoría ya vienen cargados. Para dar a
 ```sh
 python3 agentes/pruebas/test_definiciones.py
 (cd vigilante && python3 -m unittest pruebas.test_vigilante)
+python3 -m unittest discover -s integrador/pruebas
 ```
 Las del servidor corren en un contenedor: ver su README. Las que unen todo están en [pruebas_integracion](pruebas_integracion/README.md). Ninguna gasta tokens.
 
