@@ -1,0 +1,123 @@
+name: Relevos
+# Instala un relevo de verdad en Linux y en Windows, contra un panel de prueba y un claude falso. No gasta tokens.
+on:
+  workflow_dispatch:
+  push:
+    branches: [relevos]
+    paths: [vigilante/**, windows/**, servidor/app/**, pruebas_integracion/**, .github/workflows/relevos.yml]
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r servidor/requirements.txt
+      - name: Panel de prueba
+        run: python pruebas_integracion/relevo_instalado.py panel "$(hostname -I | cut -d' ' -f1)" "$RUNNER_TEMP/p"
+      - name: Permiso de AppArmor para bwrap (vigilante/README.md)
+        run: |
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' | sudo tee /etc/apparmor.d/bwrap >/dev/null
+          sudo systemctl reload apparmor
+      - name: Instalar
+        run: |
+          sudo install -d /opt/agentes/bin
+          echo '{"cinco": 4, "semana": 16}' | sudo tee /opt/agentes/bin/guion.json >/dev/null
+          sudo vigilante/instalacion/instalar_relevo.sh --automatico no --claude pruebas_integracion/claude_falso.py < "$RUNNER_TEMP/p/codigo.txt"
+          sudo sed -i 's#"rutas_solo_lectura": \[\]#"rutas_solo_lectura": ["/opt/agentes/bin"]#' /etc/agentes/config.local.json
+          sudo systemctl restart agentes-vigilante
+      - run: python pruebas_integracion/relevo_instalado.py conectado "$RUNNER_TEMP/p"
+      - run: python pruebas_integracion/relevo_instalado.py corrida "$RUNNER_TEMP/p"
+      - name: Con el DNS de una red local, el servicio llega a internet y a nada más de esa red
+        run: systemctl show agentes-vigilante -p IPAddressAllow -p IPAddressDeny
+      - if: always()
+        run: sudo journalctl -u agentes-vigilante -n 80 --no-pager; cat "$RUNNER_TEMP/p/panel.log" | tail -30
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: {WSL_UTF8: "1", PYTHONUTF8: "1"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r servidor/requirements.txt
+      - name: Equipo
+        run: |
+          systeminfo | Select-String 'OS Name','OS Version','Hyper-V'
+          wsl --version
+          wsl --status
+          exit 0
+      - name: Instalar sin panel dice qué pasa
+        shell: powershell
+        run: |
+          # También deja creado el Linux, que hace falta para saber por qué dirección ve a Windows.
+          $c = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"url":"http://127.0.0.1:9","token":"' + 'x' * 40 + '"}'))
+          & .\windows\instalar.ps1 -Codigo $c -Automatico no -Claude pruebas_integracion\claude_falso.py
+          if ($LASTEXITCODE -ne 1) { throw "debía detenerse, dio $LASTEXITCODE" }
+          exit 0
+      - name: Panel de prueba
+        run: |
+          $ip = (wsl -d Tlacuache -u root --exec /bin/sh -c "ip route | sed -n 's/^default via \([0-9.]*\).*/\1/p'").Trim()
+          if (-not $ip) { $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -like '*WSL*').IPAddress }
+          Write-Host "Windows visto desde WSL: $ip"
+          New-NetFirewallRule -DisplayName 'Panel de prueba' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8710 | Out-Null
+          python pruebas_integracion\relevo_instalado.py panel $ip "$env:RUNNER_TEMP\p"
+      - name: Instalar
+        shell: powershell
+        run: |
+          & .\windows\instalar.ps1 -Codigo (Get-Content "$env:RUNNER_TEMP\p\codigo.txt") -Automatico si -Claude pruebas_integracion\claude_falso.py
+          exit $LASTEXITCODE
+      - name: Uso ficticio
+        run: |
+          wsl -d Tlacuache -u root --cd / --exec /bin/sh -c 'echo ''{"cinco": 4, "semana": 16}'' > /opt/agentes/bin/guion.json; sed -i ''s#"rutas_solo_lectura": \[\]#"rutas_solo_lectura": ["/opt/agentes/bin"]#'' /etc/agentes/config.local.json; systemctl restart agentes-vigilante'
+      - run: python pruebas_integracion\relevo_instalado.py conectado "$env:RUNNER_TEMP\p"
+      - run: python pruebas_integracion\relevo_instalado.py corrida "$env:RUNNER_TEMP\p"
+      - name: No ve los discos ni los programas de Windows
+        run: |
+          $r = wsl -d Tlacuache -u root --cd / --exec /bin/sh -c 'ls -A /mnt/c 2>/dev/null; command -v cmd.exe; ls /mnt; echo FIN'
+          Write-Host $r
+          if ("$r" -match 'Windows|cmd.exe') { throw 'se ve Windows' }
+      - name: Se apaga y la tarea de Windows lo vuelve a encender
+        shell: powershell
+        run: |
+          Get-ScheduledTask Tlacuache | Format-List TaskName, State
+          Stop-ScheduledTask Tlacuache
+          wsl.exe --shutdown
+          Start-Sleep 5
+          if (@(wsl.exe --list --running --quiet) -contains 'Tlacuache') { throw 'sigue encendido' }
+          Start-ScheduledTask Tlacuache
+          Start-Sleep 90    # nadie más lo usa: solo la tarea lo mantiene encendido
+          if (-not (@(wsl.exe --list --running --quiet) -match 'Tlacuache')) { throw 'no se mantuvo encendido' }
+          exit 0
+      - run: python pruebas_integracion\relevo_instalado.py corrida "$env:RUNNER_TEMP\p"
+      - name: Claude Code oficial, sin iniciar sesión
+        shell: powershell
+        run: |
+          wsl.exe -d Tlacuache -u root --cd / --exec /bin/rm -f /opt/agentes/bin/claude
+          & .\windows\instalar.ps1 -Codigo (Get-Content "$env:RUNNER_TEMP\p\codigo.txt") -SinSesion
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          wsl.exe -d Tlacuache -u root --cd / --exec /opt/agentes/bin/claude --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          wsl.exe -d Tlacuache -u root --cd / --exec /usr/sbin/runuser -u agentes -- env HOME=/var/lib/agentes CLAUDE_CONFIG_DIR=/var/lib/agentes/claude /opt/agentes/bin/claude auth status
+          Write-Host "Sin sesión, auth status da $LASTEXITCODE"
+          if ($LASTEXITCODE -eq 0) { exit 1 }
+          exit 0
+      - if: always()
+        run: |
+          wsl -d Tlacuache -u root --cd / --exec /bin/sh -c 'journalctl -u agentes-vigilante -n 80 --no-pager; tail -40 /var/lib/agentes/datos/vigilante.log; cat /etc/resolv.conf; systemctl show agentes-vigilante -p IPAddressAllow'
+          Get-Content "$env:RUNNER_TEMP\p\panel.log" -Tail 30
+          exit 0
+      - name: Desinstalar
+        shell: powershell
+        run: |
+          & .\windows\desinstalar.ps1 -Si
+          if (@(wsl.exe --list --quiet) -match 'Tlacuache') { throw 'sigue ahí' }
+          if (Get-ScheduledTask Tlacuache -ErrorAction SilentlyContinue) { throw 'quedó la tarea' }
+          exit 0
