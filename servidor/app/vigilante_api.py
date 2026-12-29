@@ -1,11 +1,11 @@
 """API del vigilante, tal como la describe CONTRATO.md."""
 import os
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from . import negocio as n, relevos
 from .db import ahora, ajuste
@@ -54,6 +54,12 @@ class Topes(BaseModel):
     a_fondo: AFondo | None = None
 
 
+def _textos(maximo):
+    """Listas que solo sirven para avisar: lo que no cabe o viene raro se quita, porque rechazar el latido detendría el trabajo."""
+    return BeforeValidator(lambda v: [x for x in v if isinstance(x, str) and x.isprintable() and 0 < len(x) <= 200][:maximo]
+                           if isinstance(v, list) else None)
+
+
 class Acepta(BaseModel):
     modelos: list[str] = Field(max_length=100)
     herramientas: list[str] = Field(max_length=100)
@@ -61,6 +67,8 @@ class Acepta(BaseModel):
     espacios: bool = False  # sabe montar archivos de rondas anteriores
     compartidos: list[str] = Field([], max_length=1000)  # los repos que el principal deja ir a los relevos
     recibe_repos: bool = False  # un relevo: los repos le llegan por aquí
+    comandos: Annotated[list[str] | None, _textos(200)] = None  # del principal: los que piden los repos que comparte
+    faltan: Annotated[list[str] | None, _textos(50)] = None  # de un relevo: qué no tiene para hacer esas tareas
 
 
 class Latido(BaseModel):
@@ -125,7 +133,8 @@ def config(request: Request):
             "repos": [{"nombre": r["nombre"]} for r in c["repos"] if r["activo"]],
             "perfiles": [{k: p[k] for k in ("id", "nombre", "agentes")} for p in c["perfiles"] if p["activo"]],
             "agentes": [{k: a[k] for k in campos_a} for a in c["agentes"] if a["activo"]],
-            "limites": ajuste(con, "limites"), "modo": ajuste(con, "modo"), "zona_horaria": s.cfg.zona_horaria}
+            "limites": ajuste(con, "limites"), "modo": ajuste(con, "modo"), "zona_horaria": s.cfg.zona_horaria,
+            "comandos_pedidos": relevos.comandos_pedidos(con)}
 
 
 # ---------------------------------------------------------------- archivos entre equipos

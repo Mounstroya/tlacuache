@@ -65,7 +65,7 @@ fi
 umask 077
 mkdir -p "$BASE/programa/vigilante" "$BASE/programa/bin" "$AJUSTES" "$BASE/casa/datos" "$BASE/casa/claude" "$(dirname "$UNIDAD")"
 touch "$BASE/.tlacuache-relevo"
-for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py LICENSE.leftover; do
+for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py faltantes.py LICENSE.leftover; do
   install -m 0644 "../$f" "$BASE/programa/vigilante/$f"
 done
 install -m 0755 relevo_usuario.sh "$BASE/programa/relevo.sh"
@@ -118,10 +118,19 @@ if ! "$BASE/programa/relevo.sh" claude auth status >/dev/null 2>&1; then
   echo; echo "Ahora inicia sesión con tu cuenta de Claude. Es una sesión aparte: no cambia la que ya usas."
   "$BASE/programa/relevo.sh" claude auth login || alto "no se inició sesión. Repite el instalador."
 fi
-"$BASE/programa/relevo.sh" revisar || alto "corrige lo que dice FALTA y repite el instalador."
+echo "Reviso esta computadora. Puede tardar un par de minutos…"
+SALE="$("$BASE/programa/relevo.sh" revisar)" && BIEN=1 || BIEN=0
+printf '%s\n' "$SALE"
+[ "$BIEN" = 1 ] || alto "corrige lo que dice FALTA y repite el instalador."
 systemctl --user enable -q tlacuache-relevo
 systemctl --user restart tlacuache-relevo
 echo
 echo "Listo. En unos segundos aparece como «Conectada» en Ajustes > Computadoras."
 echo "Trabaja mientras tu sesión esté abierta. Para que siga al cerrarla: sudo loginctl enable-linger $USER"
 echo "Detener: systemctl --user stop tlacuache-relevo      Ver qué hace: journalctl --user -u tlacuache-relevo -n 30"
+# Lo que falta no detiene la instalación, pero se repite al final para que no se pierda entre los demás renglones.
+RESUMEN="$(printf '%s\n' "$SALE" | sed -n 's/^RESUMEN //p')"
+if [ -n "$RESUMEN" ]; then
+  echo; echo "OJO: $RESUMEN."
+  echo "Arriba, en cada AVISO, dice cómo arreglarlo. La configuración está en $AJUSTES/config.local.json. Después repite este instalador."
+fi

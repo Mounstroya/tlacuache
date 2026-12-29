@@ -56,7 +56,7 @@ hacer install -d -o root -g "$USUARIO" -m 0750 "$AJUSTES"
 hacer install -d -o "$USUARIO" -g "$USUARIO" -m 0700 "$CASA" "$CASA/datos" "$CASA/claude"
 
 # 4. Programa.
-for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py LICENSE.leftover; do
+for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py faltantes.py LICENSE.leftover; do
   hacer install -o root -g root -m 0644 "$AQUI/$f" "$PROGRAMA/vigilante/$f"
 done
 

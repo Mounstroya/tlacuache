@@ -7,6 +7,11 @@ sudo taller/instalar.sh --aplicar flask requests    # lo hace; ocupa cerca de 80
 ```
 Al final te dice qué líneas agregar a la configuración. Para añadir paquetes, repítelo con todos.
 
+**En un relevo** hace falta su propio taller: no viaja desde el equipo principal. Si lo instalaste sin `sudo`, su `/opt/agentes` es en realidad su carpeta `programa/`; copia ahí el taller y agrega las mismas líneas a `ajustes/config.local.json`:
+```sh
+cp -r /opt/agentes/taller ~/.local/share/tlacuache-relevo/programa/
+```
+
 | Orden | Qué hace |
 |---|---|
 | `/opt/agentes/taller/probar` | Corre todo `pruebas/` o `tests/` con unittest. Con un nombre, solo eso. |

@@ -103,8 +103,16 @@ def listar(con, cfg):
                   "semanal": (uso.get("semanal") or {}).get("usado"), "cinco_horas": (uso.get("cinco_horas") or {}).get("usado"),
                   "trabaja_en": [x["titulo"] for x in con.execute(
                       "SELECT t.titulo FROM tareas t JOIN corridas c ON c.id=t.corrida_id WHERE t.estado='corriendo' AND c.carril>=? AND c.carril<? ORDER BY t.id",
-                      (eid * POR_EQUIPO, (eid + 1) * POR_EQUIPO))]})
+                      (eid * POR_EQUIPO, (eid + 1) * POR_EQUIPO))],
+                  "faltan": (v.get("acepta") or {}).get("faltan") or []})
     return r
+
+
+def comandos_pedidos(con):
+    """Lo último que dijo el principal, o None si no se sabe. Es solo para avisar: no cambia a quién le toca cada tarea."""
+    from .negocio import vigilante
+    with como(0):
+        return (vigilante(con).get("acepta") or {}).get("comandos")
 
 
 # ---------------------------------------------------------------- qué puede tomar un relevo
