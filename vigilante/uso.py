@@ -14,9 +14,9 @@ from pathlib import Path
 import proceso
 
 MESES = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
-FECHA = r"resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)"
+FECHA = r"resets ([A-Z][a-z]{2}) (\d{1,2}),(?: (20\d{2}),)? (\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)"   # el año sale solo si es otro
 RE_SESION = re.compile(r"Current session: (\d{1,3})% used · (?:(?:(\d)h(?: (\d{1,2})m)?|(\d{1,2})m) of 5h · )?" + FECHA)   # recién abierta la ventana no dice cuánto lleva
-RE_SEMANA = re.compile(r"Current week \(all models\): (\d{1,3})% used · day ([1-7]) of 7 · " + FECHA)
+RE_SEMANA = re.compile(r"Current week \(all models\): (\d{1,3})% used · (?:day ([1-7]) of 7 · )?" + FECHA)   # recién abierta la semana no dice el día
 LINEA_PLAN = "You are currently using your subscription to power your Claude Code usage"
 DISCREPANCIA_MAX = 3.0
 VENTANA_COMPARACION = 120   # segundos entre dos lecturas para que tenga sentido compararlas
@@ -32,13 +32,13 @@ class LecturaFallida(Exception):
     """No se pudo consultar (tiempo agotado, proceso caído)."""
 
 
-def _reinicio(mes, dia, hora, minuto, ampm, ahora, horizonte):
+def _reinicio(mes, dia, dicho, hora, minuto, ampm, ahora, horizonte):
     h, m = int(hora), int(minuto or 0)
     if mes not in MESES or not 1 <= h <= 12 or m > 59:
         raise LecturaInvalida("fecha de reinicio desconocida")
     h = h % 12 + (12 if ampm == "pm" else 0)
     base = datetime.fromtimestamp(ahora, timezone.utc).year
-    for anio in (base, base + 1):
+    for anio in (int(dicho),) if dicho else (base, base + 1):
         try:
             t = datetime(anio, MESES[mes], int(dia), h, m, tzinfo=timezone.utc).timestamp()
         except ValueError:
@@ -57,7 +57,7 @@ def _ventana(lineas, prefijo, patron, ahora, horizonte):
     m = patron.fullmatch(halladas[0])
     if not m or int(m.group(1)) > 100:
         raise LecturaInvalida("formato desconocido en «{}»".format(prefijo))
-    return {"usado": float(m.group(1)), "reinicia": _reinicio(*m.groups()[-5:], ahora=ahora, horizonte=horizonte)}
+    return {"usado": float(m.group(1)), "reinicia": _reinicio(*m.groups()[-6:], ahora=ahora, horizonte=horizonte)}
 
 
 def analizar_usage(salida, ahora):

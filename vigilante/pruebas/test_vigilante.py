@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -42,6 +43,18 @@ def evento(cinco=0.04, semana=0.16, r5=1798363800, r7=1798581600, **k):
 
 
 class Lectura(unittest.TestCase):
+    def test_semana_recien_abierta_y_reinicio_de_otro_anio(self):
+        """Lo que mostró Claude Code el 29 dic al empezar la semana: sin «day 1 of 7» y con el año."""
+        ahora = datetime(2026, 12, 29, 22, 34, tzinfo=timezone.utc).timestamp()
+        t = (uso.LINEA_PLAN + "\n\nCurrent session: 58% used · 4h 54m of 5h · resets Dec 29, 10:40pm (UTC)\n"
+             "Current week (all models): 0% used · resets Jan 5, 2027, 10pm (UTC)\n")
+        esperado = int(datetime(2027, 1, 5, 22, tzinfo=timezone.utc).timestamp())
+        self.assertEqual(uso.analizar_usage(salida(t), ahora)["semanal"], {"usado": 0.0, "reinicia": esperado})
+        self.assertEqual(uso.analizar_usage(salida(t.replace(", 2027,", ",")), ahora)["semanal"]["reinicia"], esperado)
+        for malo in ("Jan 5, 2028, 10pm", "Jan 5, 2026, 10pm", "Jan 5, 27, 10pm", "Jan 5 2027, 10pm"):
+            with self.assertRaises(uso.LecturaInvalida):
+                uso.analizar_usage(salida(t.replace("Jan 5, 2027, 10pm", malo)), ahora)
+
     def test_ventana_recien_abierta(self):
         """Al empezar una ventana, /usage no dice cuánto lleva; el porcentaje y el reinicio siguen siendo obligatorios."""
         d = uso.analizar_usage(salida(TEXTO.replace("3h 24m of 5h · ", "")), AHORA)
