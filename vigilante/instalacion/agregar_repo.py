@@ -46,6 +46,7 @@ def main():
     de.add_argument("--github")
     p.add_argument("--rama", default="main")
     p.add_argument("--pruebas", default="")
+    p.add_argument("--relevos", action="store_true", help="también para tus otras computadoras")
     p.add_argument("--aplicar", action="store_true")
     a = p.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,79}", a.nombre) or not re.fullmatch(r"[A-Za-z0-9_][\w./-]*", a.rama):
@@ -74,7 +75,7 @@ def main():
         sys.exit("La ruta no puede llevar espacios, dos puntos, % ni diagonales invertidas.")
     destino = "{}/{}.git".format(ORIGENES, a.nombre)
     c = json.loads(VIGILANTE.read_text(encoding="utf-8"))
-    c.setdefault("repos", {})[a.nombre] = {**c["repos"].get(a.nombre, {}), "ruta": destino, "rama": a.rama}
+    c.setdefault("repos", {})[a.nombre] = {**c["repos"].get(a.nombre, {}), "ruta": destino, "rama": a.rama, **({"relevos": True} if a.relevos else {})}
     if a.github:
         c["carpeta_salida"] = "/var/lib/agentes-salida"
     guardar(VIGILANTE, c, a.aplicar)

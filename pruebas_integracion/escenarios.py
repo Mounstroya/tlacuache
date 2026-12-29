@@ -2,7 +2,7 @@
 """Escenarios de punta a punta: servidor real en contenedor + vigilante real con bwrap + claude falso.
 
   python3 escenarios.py compilar     una vez, y cada vez que cambie servidor/
-  python3 escenarios.py 1            un escenario (1 a 14)
+  python3 escenarios.py 1            un escenario (1 a 16)
   python3 escenarios.py todos
 """
 import json
@@ -11,7 +11,7 @@ import sys
 import time
 import unittest
 
-from entorno import CLAVE, Entorno, Respuesta, compilar, pasos
+from entorno import CLAVE, Entorno, Relevo, Respuesta, compilar, pasos
 
 AGENTE = ["dejar_nota", "entregar", "leer_notas", "pedir_aprobacion", "reportar_avance", "ver_mi_tarea"]
 
@@ -593,6 +593,88 @@ class Escenario14(DeEspacio):
         (e.tmp / "topes.json").write_text(json.dumps(topes))
         time.sleep(4)
         self.assertEqual((e.corrida(c)["estado"], len(e.lanzadas())), ("propuesta", 2))
+
+
+class ConRelevo(Base):
+    con_vigilante = False
+
+    def setUp(self):
+        super().setUp()
+        self.r = Relevo(self.e)
+        self.addCleanup(self.r.cerrar)      # antes que el entorno
+
+    def cerrar(self):
+        f = self.r.tmp / "datos" / "vigilante.log" if hasattr(self, "r") else None
+        if f and f.exists() and any(err for _, err in self._outcome.errors):
+            print("--- relevo ---\n" + f.read_text()[-4000:], file=sys.stderr)
+        super().cerrar()
+
+
+class Escenario15(ConRelevo):
+    """Un relevo hace una tarea de un repo que nunca vio, y la rama llega al equipo principal. Uno no compartido no sale."""
+
+    def test(self):
+        e, r = self.e, self.r
+        repo = {"ruta": str(e.tmp / "repo")}
+        (e.tmp / "privado").mkdir()
+        e.git("init", "-q", en=e.tmp / "privado")
+        e.git("commit", "-q", "--allow-empty", "-m", "Privado", en=e.tmp / "privado")
+        (e.tmp / "salida").mkdir()
+        e.guion(semana=75)      # el principal llegó a su reserva
+        e.config(carpeta_salida=str(e.tmp / "salida"), repos={"proyecto-ficticio": dict(repo, relevos=True), "privado": {"ruta": str(e.tmp / "privado")}})
+        e.vigilante()
+        for n in ("proyecto-ficticio", "privado"):
+            e.panel("POST", "/configuracion", tipo="repo", cambio={"nombre": n}, clave=CLAVE)
+        e.panel("POST", "/configuracion", tipo="agente", cambio={"id": "programador", "herramientas": ["Read", "Write", "Edit"]})
+        r.encender()
+        no = e.proponer({"programador": (100, pasos(["escribe", "x.txt", "x"]), "privado")})
+        si = e.proponer({"programador": (100, pasos(["escribe", "nuevo.txt", "hecho en el relevo"]), "proyecto-ficticio")})
+        e.aprobar(no)
+        e.aprobar(si)
+        c = e.esperar_estado(si, "terminada", "fallida", limite=60)
+        t = c["tareas"][0]
+        self.assertEqual((c["estado"], t["rama"], t["estado"]), ("terminada", "agente/{}".format(t["id"]), "terminada"), c)
+        self.assertEqual(e.corrida(no)["tareas"][0]["estado"], "pendiente")
+        self.assertEqual(e.lanzadas(), [])
+        self.assertFalse([x for x in (r.tmp / "datos").rglob("privado*")])
+        e.esperar(lambda: any((e.tmp / "salida").glob("*")), 20, "la rama en el principal")
+        bundle = next(x for x in (e.tmp / "salida").rglob("*") if x.is_file() and str(t["id"]) in str(x))
+        e.git("fetch", "-q", str(bundle), t["rama"] + ":" + t["rama"])
+        self.assertEqual(e.git("show", t["rama"] + ":nuevo.txt").strip(), "hecho en el relevo")
+
+
+class Escenario16(ConRelevo):
+    """El relevo se apaga a media tarea: el principal la sigue con los archivos que el relevo ya había entregado."""
+
+    def test(self):
+        e, r = self.e, self.r
+        e.guion(semana=75)
+        e.vigilante()
+        r.encender()
+        cid = e.proponer({"vendedor": 100}, tareas=[
+            {"agente": "vendedor", "titulo": "Uno", "encargo": pasos(["escribe", "uno.txt", "del relevo"])},
+            {"agente": "vendedor", "titulo": "Dos", "encargo": pasos(["espera", "seguir"], ["escribe", "dos.txt", "x"])}])
+        e.aprobar(cid)
+        uno, dos = [t["id"] for t in e.corrida(cid)["tareas"]]
+        r.en_paso(dos, limite=40)
+        self.assertEqual(r.ver()["trabaja_en"], ["Dos"])
+        r.matar()
+        e.parar_vigilante()
+        e.guion(semana=16)
+        e.vigilante()
+        e.sql("UPDATE ajustes SET valor=json_set(valor, '$.\"16\".recibido', 1) WHERE clave='carriles'")     # pasa el minuto sin señal
+        e.sql("UPDATE tareas SET iniciada=iniciada-1000 WHERE estado='corriendo'")
+        e.en_paso(dos, limite=40)
+        previa = e.tmp / "datos" / "entregas" / str(uno) / "uno.txt"
+        self.assertEqual(previa.read_text(), "del relevo")
+        # vuelve la luz: el relevo no la toca ni avisa nada que cuente
+        r.encender()
+        e.seguir()
+        c = e.esperar_estado(cid, "terminada", "fallida", limite=30)
+        self.assertEqual((c["estado"], [t["estado"] for t in c["tareas"]]), ("terminada", ["terminada"] * 2), c)
+        self.assertEqual(e.lanzadas(), [str(dos)])
+        e.panel("POST", "/equipos/{}/quitar".format(r.id))
+        e.esperar(lambda: "401" in (r.tmp / "datos" / "vigilante.log").read_text(), 15, "que el quitado quede fuera")
 
 
 if __name__ == "__main__":

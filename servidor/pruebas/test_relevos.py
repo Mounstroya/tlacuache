@@ -110,6 +110,25 @@ def test_su_uso_y_sus_topes_son_los_suyos(m):
     assert r.late()["corrida"]                          # el principal está lleno, pero él no
 
 
+def test_el_principal_lleno_no_acapara(m):
+    r = Relevo(m)
+    r.late()
+    cid = m.corrida_aprobada()
+    assert m.p.late(uso=uso(75))["corrida"] is None
+    assert r.late()["corrida"]["id"] == cid
+    m.panel("POST", f"/equipos/{r.id}/quitar")
+    assert m.p.late(uso=uso(75))["corrida"]["id"] == cid        # nadie más puede: la toma y explica por qué espera
+
+
+def test_el_que_llega_a_su_tope_suelta_lo_que_no_ha_empezado(m):
+    r = Relevo(m)
+    cid = m.corrida_aprobada()
+    assert m.p.late()["corrida"]["id"] == cid
+    r.late()
+    assert m.p.late(uso=uso(75))["corrida"] is None
+    assert r.late()["corrida"]["id"] == cid
+
+
 def test_si_se_apaga_otro_sigue_su_corrida_y_al_volver_no_estorba(m):
     encendido(m)
     r = Relevo(m)

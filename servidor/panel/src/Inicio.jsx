@@ -27,7 +27,7 @@ export default function Inicio({ r, recargar }) {
                 Pídela con tus palabras o créala a mano. {automatico ? 'Empieza sola: el modo Automático está encendido.' : 'No arranca hasta que la apruebes.'}</Vacio>}
             {r.tambien?.length > 0 && <><p className="tenue">Al mismo tiempo:</p>
               <ul className="renglones">{r.tambien.map((c) => <li key={c.corrida_id} className="renglon">{c.agente && <Cara id={c.agente} />}<div className="cuerpo">
-                <a className="titulo" href={`#/corrida/${c.corrida_id}`}>{recortar(c.objetivo, 90)}</a><p className="tenue">{c.titulo ? recortar(c.titulo, 120) : 'Por empezar la siguiente tarea.'}</p></div></li>)}</ul></>}
+                <a className="titulo" href={`#/corrida/${c.corrida_id}`}>{recortar(c.objetivo, 90)}</a><p className="tenue">{c.titulo ? recortar(c.titulo, 120) : 'Por empezar la siguiente tarea.'}{c.equipo && ` · En ${c.equipo}`}</p></div></li>)}</ul></>}
           </Bloque>
           {pendientes > 0 && <PorDecidir r={r} pendientes={pendientes} recargar={recargar} />}
           {r.fila.length > 0 && <Bloque className="en-fila" titulo="En la fila" icono="fila" lado={<span className="etiqueta ambar">{r.fila.length} esperando</span>}>

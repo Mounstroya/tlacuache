@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import Avisos from './Avisos.jsx'
+import Computadoras from './Computadoras.jsx'
 import { ElegirTema } from './Tema.jsx'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Confirmar, Error_, Interruptor, avisar, useAccion } from './util.jsx'
 
@@ -20,7 +21,7 @@ export const Diferencias = ({ cambios }) => (
   <dl className="diferencias">{cambios.map((c) => <div key={c.campo}><dt>{CAMPOS[c.campo] || c.campo}</dt><dd><del>{mostrar(c.antes)}</del> <ins>{mostrar(c.despues)}</ins></dd></div>)}</dl>
 )
 
-const PARTES = [['avisos', 'Avisos'], ['limites', 'Límites'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
+const PARTES = [['avisos', 'Avisos'], ['limites', 'Límites'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['computadoras', 'Computadoras'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
 
 export default function Ajustes({ r, parte, recargar, onSalir }) {
   const [cat, setCat] = useState(null)
@@ -52,6 +53,7 @@ export default function Ajustes({ r, parte, recargar, onSalir }) {
     modo: ['Modo de trabajo', <Modo modo={cat.modo} r={r} guardar={guardar} onListo={refrescar} />],
     programacion: ['Programación', <><Repeticiones /><Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} /></>],
     repos: ['Repos permitidos', <Repos key={cat.repos.length} repos={cat.repos} guardar={guardar} />],
+    computadoras: ['Computadoras', <Computadoras activa={activa === 'computadoras'} />],
     agentes: ['Agentes', <ul className="renglones">{cat.agentes.map((a) => <Agente key={a.id + JSON.stringify([a.instrucciones, a.modelo, a.max_turnos, a.max_minutos])} a={a} guardar={guardar} />)}</ul>],
     apariencia: ['Apariencia', <><p className="tenue">Se guarda en este dispositivo.</p><ElegirTema /></>],
     cuenta: ['Cuenta', <><p>Tu sesión está abierta en este dispositivo.</p><Error_ texto={salida.error} />

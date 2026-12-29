@@ -280,5 +280,68 @@ class Entorno:
         raise AssertionError("No ocurrió en {} s: {}".format(limite, que))
 
 
+class Relevo:
+    """Otro vigilante con su carpeta, su token, su claude falso y sus topes. Con el principal solo comparte el servidor."""
+
+    def __init__(self, e, nombre="Casa"):
+        self.e, self.tmp, self.p = e, e.tmp / "relevo", None
+        r = e.panel("POST", "/equipos", nombre=nombre, clave=CLAVE)
+        self.id = r["id"]
+        for d in ("bin", "claude_cfg"):
+            (self.tmp / d).mkdir(parents=True)
+        shutil.copy(str(AQUI / "claude_falso.py"), str(self.tmp / "bin" / "claude"))
+        (self.tmp / "bin" / "claude").chmod(0o755)
+        self.guion()
+        (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, automatico_permitido=True)))
+        (self.tmp / "token").write_text(r["token"])
+        (self.tmp / "token").chmod(0o600)
+        (self.tmp / "config.json").write_text(json.dumps({
+            "servidor_url": e.url, "archivo_token": "token", "archivo_topes": "topes.json", "carpeta_datos": "datos",
+            "claude": str(self.tmp / "bin" / "claude"), "carpeta_claude": str(self.tmp / "claude_cfg"), "relevo": True,
+            "aislamiento": "bwrap", "rutas_solo_lectura": [str(self.tmp / "bin")], "dominios_claude": [], "disco_libre_min_mb": 200}))
+
+    guion, equipo, seguir, sesion, vivos, en_paso = (getattr(Entorno, n) for n in ("guion", "equipo", "seguir", "sesion", "vivos", "en_paso"))
+
+    def esperar(self, *a):
+        return self.e.esperar(*a)
+
+    def ver(self):
+        return next(x for x in self.e.panel("GET", "/equipos") if x["id"] == self.id)
+
+    def encender(self):
+        self.salida = open(str(self.tmp / "vigilante.salida"), "a")
+        self.p = subprocess.Popen(["nice", "-n", "10", sys.executable, "-B", str(AQUI / "lanzador.py"), "correr", "--config",
+                                   str(self.tmp / "config.json")], stdout=self.salida, stderr=subprocess.STDOUT)
+        self.esperar(lambda: self.ver()["conectado"] and self.ver()["semanal"] is not None, 20, "que se conecte el relevo")
+
+    def matar(self):
+        """Como si se fuera la luz: sin cierre limpio y con todo lo suyo."""
+        hijos = [d for d in os.listdir("/proc") if d.isdigit() and str(self.tmp).encode() in self._orden(d)]
+        for d in [str(self.p.pid)] + hijos:
+            try:
+                os.kill(int(d), signal.SIGKILL)
+            except OSError:
+                pass
+        self.p.wait()
+
+    @staticmethod
+    def _orden(d):
+        try:
+            return Path("/proc", d, "cmdline").read_bytes()
+        except OSError:
+            return b""
+
+    def cerrar(self):
+        if self.p and self.p.poll() is None:
+            self.p.terminate()
+            try:
+                self.p.wait(25)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait()
+        if self.p:
+            self.salida.close()
+
+
 def pasos(*p):
     return "@@ " + json.dumps(p, ensure_ascii=False)

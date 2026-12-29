@@ -121,10 +121,21 @@ def lo_que_acepta(con, acepta):
 
 
 def puede(con, cfg, c):
-    """Si el equipo que pregunta se puede llevar esta corrida. El principal siempre: si algo le falta, lo explica en la corrida."""
+    """Si el equipo que pregunta se queda con esta corrida. Cuando nadie puede, la toma el principal: ahí se explica qué falta."""
     from . import negocio as n
-    if not equipo():
+    if _apto(con, cfg, c):
         return True
+    if equipo():
+        return False
+    for f in con.execute("SELECT id FROM equipos").fetchall():
+        with como(f["id"]):
+            if n.conectado(con, cfg) and _apto(con, cfg, c):
+                return False
+    return True
+
+
+def _apto(con, cfg, c):
+    from . import negocio as n
     conf = n.j(c["config"])
     if n.motivo_para_no_iniciar(con, cfg, conf):
         return False
@@ -136,10 +147,10 @@ def puede(con, cfg, c):
 
 
 def devolver_si_no_puede(con, cfg, carril):
-    """Un relevo que llegó a su tope no retiene una corrida que otro puede seguir. Si dejó una tarea a medias, la espera: ahí están sus archivos."""
+    """Un equipo que llegó a su tope no retiene una corrida que otro puede seguir. Si dejó una tarea a medias, la espera: ahí están sus archivos."""
     from . import negocio as n
     c = n.activa_en(con, carril)
-    if c and equipo() and not con.execute("SELECT 1 FROM tareas WHERE corrida_id=? AND estado IN ('corriendo','pausada')", (c["id"],)).fetchone() \
+    if c and hay(con) and not con.execute("SELECT 1 FROM tareas WHERE corrida_id=? AND estado IN ('corriendo','pausada')", (c["id"],)).fetchone() \
             and not puede(con, cfg, c):
         con.execute("UPDATE corridas SET activada=NULL, estado='aprobada', carril=0 WHERE id=?", (c["id"],))
         registrar(con, "sistema", "corrida_a_la_fila", f"«{nombre(con, equipo())}» no puede seguirla ahora", c["id"])
