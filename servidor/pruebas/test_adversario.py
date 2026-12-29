@@ -29,7 +29,7 @@ def rutas(m, prefijo):
 def test_ningun_token_abre_rutas_ajenas(m):
     _, t = m.tarea_en_marcha()
     panel, vigilante = rutas(m, "/api/panel"), rutas(m, "/api/vigilante")
-    assert len(panel) >= 18 and len(vigilante) == 4
+    assert len(panel) >= 18 and len(vigilante) == 9
     m.c.cookies.clear()
     for metodo, ruta in panel:
         if ruta.endswith(("/sesion", "/entrar")):

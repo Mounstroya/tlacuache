@@ -11,7 +11,7 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -33,12 +33,11 @@ jobs:
           sudo systemctl restart agentes-vigilante
       - run: python pruebas_integracion/relevo_instalado.py conectado "$RUNNER_TEMP/p"
       - run: python pruebas_integracion/relevo_instalado.py corrida "$RUNNER_TEMP/p"
-      - name: Dos equipos con un repo, y uno que se apaga a media tarea
+      - name: Escenarios de punta a punta, también con dos equipos
         run: |
           cd pruebas_integracion
           python escenarios.py compilar
-          python escenarios.py 15
-          python escenarios.py 16
+          python escenarios.py todos
       - name: Pruebas del vigilante
         run: cd vigilante && python -m unittest pruebas.test_relevos pruebas.test_vigilante pruebas.test_espacios pruebas.test_ataques
       - if: always()

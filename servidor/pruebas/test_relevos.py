@@ -236,3 +236,11 @@ def test_archivo_cortado_o_enorme_no_se_guarda(m, monkeypatch):
     assert m.c.put("/api/vigilante/repos/tienda", content=b"x").status_code == 401
     from pathlib import Path
     assert not list(Path(m.app.state.cfg.ruta_datos, "relevos").rglob("*.*"))
+
+
+def test_su_token_no_abre_nada_mas(m):
+    r = Relevo(m)
+    m.c.cookies.clear()
+    cab = {"Authorization": f"Bearer {r.token}", "Accept": "application/json, text/event-stream"}
+    for metodo, ruta in (("GET", "/api/panel/equipos"), ("POST", "/api/panel/equipos"), ("POST", "/mcp/admin"), ("POST", "/mcp/agente")):
+        assert m.c.request(metodo, ruta, headers={**cab, "X-CSRF": m.csrf}, json={"nombre": "x", "clave": CLAVE}).status_code == 401, ruta
