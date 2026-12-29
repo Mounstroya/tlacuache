@@ -11,6 +11,15 @@ const ESTADOS = { usado: 'Me sirvió', descartado: 'Descartada', arreglando: 'En
 const ARREGLO = { propuesta: 'espera tu aprobación', aprobada: 'está en turno', corriendo: 'está trabajando', pausada: 'está en pausa', detenida: 'se detuvo', fallida: 'falló', terminada: 'ya terminó' }
 const HECHO = { hacer: 'El equipo lo hace en su siguiente ronda', ya_no: 'Salió de Nuevas', usar: 'Quedó en Me sirvió', descartar: 'Quedó en Descartadas', regresar: 'Regresó a Nuevas', programar: 'Quedó en Por programar' }
 
+/** Qué hacer con cada tarjeta, dicho para quien no conoce el sistema. */
+function queHacer(h) {
+  if (h.para_equipo) return 'Si te gusta, toca «Sí, háganlo»: el equipo lo hace en su siguiente ronda. No se publica ni se cobra nada. Si es una pregunta, escribe ahí tu respuesta.'
+  if (h.tipo === 'publicacion') return 'Lee el texto. Si te gusta, cópialo, mándalo o publícalo tú y toca «Ya la usé».'
+  if (h.tipo === 'cambio') return 'Es trabajo terminado en una copia aparte: no cambia tu sistema. Solo dile al equipo si te sirve.'
+  if (h.tipo === 'resultado') return 'Es para leer. No tienes que aprobar nada.'
+  return h.arreglable ? 'Si quieres que se corrija, toca «Arréglalo»: se hace en una copia aparte y no cambia tu sistema.' : 'Léelo y dile al equipo si te sirve.'
+}
+
 /** Una cosa que decidir. `r` es el resumen, para decir cuándo empezaría el arreglo. */
 export function Tarjeta({ h, r, alCambiar, conCorrida = true }) {
   const [dialogo, setDialogo] = useState('')
@@ -36,6 +45,7 @@ export function Tarjeta({ h, r, alCambiar, conCorrida = true }) {
         {h.estado === 'arreglando' && <p className="nota-estado">El arreglo es la corrida <a href={`#/corrida/${h.corrida_arreglo}`}>#{h.corrida_arreglo}</a> y {ARREGLO[h.arreglo_estado] || h.arreglo_estado}.</p>}
         {h.nota && <p className="nota-estado">{h.nota}</p>}
         {nuevo && h.no_arreglable && !h.para_equipo && <p className="tenue">{h.no_arreglable}</p>}
+        {nuevo && <p className="tenue"><b>Qué hacer:</b> {queHacer(h)}</p>}
         <div className="fila suelta botones">
           {h.para_equipo && <button className="principal" disabled={a.ocupado} onClick={() => setDialogo('hacer')}>Sí, háganlo</button>}
           {nuevo && h.arreglable && !h.para_equipo && <button className="principal" disabled={a.ocupado} onClick={() => setDialogo('arreglar')}>Arréglalo</button>}
@@ -93,7 +103,7 @@ export default function Bandeja({ r, recargar }) {
   return (
     <>
       <Cabeza sobre="Lo que el equipo encontró" titulo={<>Bandeja {total > 0 && <span className="etiqueta ambar">{plural(total, 'nueva', 'nuevas')}</span>}</>}>
-        <b>Sí, háganlo</b> se lo pide al equipo. <b>Me sirve</b> y <b>No me sirve</b> solo le enseñan qué te gusta. <b>Ya no aplica</b> la quita sin calificar. Las que no toques salen a los 14 días.</Cabeza>
+        Contesta solo lo que quieras: nada de aquí se publica, se cobra ni se manda solo. Cada tarjeta dice qué hacer. Las que no toques salen a los 14 días.</Cabeza>
       <div className="filtros" role="group" aria-label="Qué tarjetas ver">{FILTROS.map(([id, nombre]) =>
         <button key={id} aria-pressed={filtro === id} onClick={(e) => { setFiltro(id); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>{nombre}</button>)}</div>
       <div className="filtros" role="group" aria-label="De qué tipo">{QUE.map(([id, nombre]) =>
