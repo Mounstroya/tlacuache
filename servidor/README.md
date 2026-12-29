@@ -117,6 +117,10 @@ Se crea apagado. **Encender** pide tu contraseña y es tu aprobación para todas
 - Una corrida aprobada va antes que la ronda siguiente.
 - **Qué pasa con cada cambio terminado:** solo si tiene repo. Con el [integrador](../integrador/README.md), cada rama abre un PR
   o se une al pasar las pruebas. En **Ramas** ves en qué quedó cada una.
+- **Modelos:** marca cuáles puede elegir quien coordina. En cada encargo sugerirá el que convenga (por ejemplo, `fable` para
+  probar a fondo o `haiku` para ordenar una lista) y dirá por qué en la conversación. Sin marcar, cada agente usa el suyo, que se
+  cambia en Ajustes. Solo aparecen los que acepta el vigilante: agrégalos en `modelos` de su `config.local.json`. Fable tiene
+  además su propio límite semanal.
 - **Empezar ya** se salta el descanso entre rondas.
 
 ### Esperas, pausas y bloqueos

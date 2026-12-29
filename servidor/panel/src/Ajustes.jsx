@@ -54,7 +54,7 @@ export default function Ajustes({ r, parte, recargar, onSalir }) {
     programacion: ['Programación', <><Repeticiones /><Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} /></>],
     repos: ['Repos permitidos', <Repos key={cat.repos.length} repos={cat.repos} guardar={guardar} />],
     computadoras: ['Computadoras', <Computadoras activa={activa === 'computadoras'} />],
-    agentes: ['Agentes', <ul className="renglones">{cat.agentes.map((a) => <Agente key={a.id + JSON.stringify([a.instrucciones, a.modelo, a.max_turnos, a.max_minutos])} a={a} guardar={guardar} />)}</ul>],
+    agentes: ['Agentes', <ul className="renglones">{cat.agentes.map((a) => <Agente modelos={cat.modelos || []} key={a.id + JSON.stringify([a.instrucciones, a.modelo, a.max_turnos, a.max_minutos])} a={a} guardar={guardar} />)}</ul>],
     apariencia: ['Apariencia', <><p className="tenue">Se guarda en este dispositivo.</p><ElegirTema /></>],
     cuenta: ['Cuenta', <><p>Tu sesión está abierta en este dispositivo.</p><Error_ texto={salida.error} />
       <button disabled={salida.ocupado} onClick={() => salida.correr(async () => { await api('POST', '/salir'); onSalir() })}>Cerrar sesión</button></>],
@@ -183,7 +183,7 @@ function Repos({ repos, guardar }) {
   )
 }
 
-function Agente({ a, guardar }) {
+function Agente({ a, modelos, guardar }) {
   const inicial = { instrucciones: a.instrucciones, modelo: a.modelo, max_turnos: a.max_turnos, max_minutos: a.max_minutos }
   const [d, setD] = useState(inicial)
   const g = useGuardar(guardar)
@@ -196,7 +196,7 @@ function Agente({ a, guardar }) {
       <form onSubmit={(e) => { e.preventDefault(); g.enviar('agente', { id: a.id, ...cambio }) }}>
         <label>Instrucciones<textarea rows="8" required maxLength="8000" value={d.instrucciones} onChange={poner('instrucciones')} /></label>
         <p className="tenue">El sistema siempre agrega sus reglas fijas: no publicar, no enviar, no desplegar y no inventar datos.</p>
-        <label>Modelo<input required value={d.modelo} onChange={poner('modelo')} /></label>
+        <label>Modelo<select value={d.modelo} onChange={poner('modelo')}>{[...new Set([...modelos, a.modelo])].map((m) => <option key={m}>{m}</option>)}</select></label>
         <div className="pareja"><label>Turnos<input type="number" min="1" max="500" required value={d.max_turnos} onChange={poner('max_turnos')} /></label>
           <label>Minutos<input type="number" min="1" max="480" required value={d.max_minutos} onChange={poner('max_minutos')} /></label></div>
         <p className="tenue">Herramientas: {a.herramientas.join(', ')}</p>

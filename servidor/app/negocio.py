@@ -1103,6 +1103,16 @@ def _explicar(notas):
     return {"puntaje": p, "calificaciones": n, "explicacion": f"Promedio {sum(notas) / n:.1f} de 5 en {veces}."}
 
 
+PARA_QUE = {"haiku": "lo corto y repetitivo: ordenar, resumir, copiar formatos", "sonnet": "lo de todos los días: textos, búsquedas, cambios chicos",
+            "opus": "lo difícil: diseño, código de varias partes, decisiones",
+            "fable": "lo más delicado: buscar fallas escondidas, pruebas a fondo, seguridad. Tiene su propio límite semanal: úsalo poco"}
+
+
+def modelos(con):
+    """Los que acepta el vigilante principal. Antes de su primer latido, los tres de siempre."""
+    return (vigilante(con).get("acepta") or {}).get("modelos") or ["haiku", "sonnet", "opus"]
+
+
 def catalogo(con):
     notas_a, notas_p = {}, {}
     for agente, perfil, nota in respuestas(con):
@@ -1117,6 +1127,7 @@ def catalogo(con):
             "perfiles": sorted(perfiles, key=lambda p: -p["puntaje"]),
             "repos": [{**dict(r), "activo": bool(r["activo"])} for r in con.execute("SELECT * FROM repos ORDER BY nombre")],
             "limites": ajuste(con, "limites"), "horario": ajuste(con, "horario"), "modo": ajuste(con, "modo"),
+            "modelos": modelos(con), "para_que": PARA_QUE,
             "como_se_ordena": "Primero lo que más te sirve. Todos empiezan en 3 de 5, y cada respuesta y tarjeta que usas o descartas mueve el promedio."}
 
 

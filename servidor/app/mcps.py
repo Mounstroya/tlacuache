@@ -112,7 +112,8 @@ def crear_admin(base, cfg):
         uso, sin aprobar ni iniciar nada.
         espacio: {id si ya existe, nombre, objetivo, contexto, repo, coordinador, equipo: [agentes], critico, limites:
         {reserva_semanal, tope_cinco_horas, max_turnos, max_minutos, rondas_dia, tareas_dia, max_encargos, pausa_minutos},
-        integrar: "no", "pr" (abre el PR en GitHub) o "unir" (lo abre y lo une si pasan las pruebas); necesita repo}.
+        integrar: "no", "pr" (abre el PR en GitHub) o "unir" (lo abre y lo une si pasan las pruebas); necesita repo,
+        modelos: los que quien coordina puede elegir para cada tarea, p. ej. ["sonnet", "opus"]; [] es que cada quien use el suyo}.
         Queda apagado: solo la persona lo enciende o le sube límites, en el panel. Si estaba encendido, el cambio lo apaga."""
         with escribir() as con:
             return cambios.previsualizar(con, cfg, tipo, cambio)
@@ -241,8 +242,8 @@ def crear_agente(base, cfg):
         titulo, detalle, gravedad: "alta" | "media" | "baja", lugar: "archivo:línea", medio, texto, reemplaza: [números de tus tarjetas
         anteriores que ya no valen]}]. Solo el título es
         obligatorio; una publicación lleva además su texto completo.
-        encargos y tablero: solo para quien coordina un espacio. encargos: [{agente, encargo}], en el orden de trabajo; [] si
-        no hay nada que valga la pena. tablero: el tablero completo del equipo, reescrito."""
+        encargos y tablero: solo para quien coordina un espacio. encargos: [{agente, encargo, modelo, porque}], en el orden de trabajo;
+        modelo y porque son opcionales y solo valen los que digan tus instrucciones; [] si no hay nada que valga la pena. tablero: el tablero completo del equipo, reescrito."""
         with escribir() as con:
             n.entregar(con, mia(con, ctx), resultado, rama, archivos, hallazgos, encargos, tablero)
             return "Entrega guardada. Ya puedes terminar."

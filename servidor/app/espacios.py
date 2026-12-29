@@ -19,7 +19,7 @@ VACIAS_MAX = FALLAS_MAX = 2
 MENSAJES = 15            # notas recientes que recibe cada tarea
 RONDAS_PREVIAS, PREVIAS = 3, 30
 RESERVADOS = ("persona", "todos", "sistema")
-CAMPOS = ("nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites", "integrar")
+CAMPOS = ("nombre", "objetivo", "contexto", "repo", "coordinador", "equipo", "critico", "limites", "integrar", "modelos")
 # clave: (mínimo, máximo, inicial, nombre, cuál es más estricto). Sin inicial se toma el límite general.
 LIMITES = {
     "reserva_semanal": (0, 95, None, "La reserva semanal", max), "tope_cinco_horas": (1, 100, None, "El tope de 5 horas", min),
@@ -86,6 +86,14 @@ def validar(con, datos, antes=None):
         if not r["repo"]:
             raise n.ErrorNegocio("Para mandar las ramas a GitHub, el espacio necesita un repo.", 422)
         r["integrar"] = integrar
+    modelos = d.get("modelos") or []
+    if not isinstance(modelos, list) or not all(isinstance(m, str) for m in modelos):
+        raise n.ErrorNegocio("«modelos» es una lista de nombres, por ejemplo [\"sonnet\", \"opus\"].", 422)
+    if modelos:        # como «integrar»: sin ellos no se guarda y cada quien usa el suyo
+        sobran = set(modelos) - set(n.modelos(con))
+        if sobran and "modelos" in datos:
+            raise n.ErrorNegocio(f"El vigilante no acepta: {', '.join(sorted(sobran))}. Agrégalos a «modelos» en su configuración.", 422)
+        r["modelos"] = [m for m in dict.fromkeys(modelos)]
     pedidos = datos.get("limites") or {}
     if not isinstance(pedidos, dict) or set(pedidos) - set(LIMITES):
         raise n.ErrorNegocio(f"Los límites son: {', '.join(LIMITES)}.", 422)
@@ -353,15 +361,26 @@ def validar_reparto(con, t, conf, encargos, tablero):
         if encargos is not None or tablero is not None:
             raise n.ErrorNegocio("Solo quien coordina un espacio reparte encargos y escribe el tablero.", 403)
         return None
-    equipo, tope = n.j(fila(con, conf["espacio"]["id"])["config"])["equipo"], cupo(con, conf)
+    esp, tope = n.j(fila(con, conf["espacio"]["id"])["config"]), cupo(con, conf)
+    equipo, elegibles = esp["equipo"], _elegibles(con, esp)
     if not isinstance(encargos, list) or len(encargos) > tope:
         raise n.ErrorNegocio(f"Falta «encargos»: una lista de hasta {tope} con {{agente, encargo}}. Manda [] si no hay nada que valga la pena.", 422)
     r = []
     for x in encargos:
         if not isinstance(x, dict) or x.get("agente") not in equipo:
             raise n.ErrorNegocio(f"Los encargos solo van a: {', '.join(equipo)}.", 422)
-        r.append({"agente": x["agente"], "encargo": n._texto(x.get("encargo"), "el encargo", 4000)})
+        e = {"agente": x["agente"], "encargo": n._texto(x.get("encargo"), "el encargo", 4000)}
+        if x.get("modelo"):
+            if x["modelo"] not in elegibles:
+                raise n.ErrorNegocio(f"Modelo no permitido aquí. {'Elige entre: ' + ', '.join(elegibles) if elegibles else 'Quita «modelo»: cada quien usa el suyo'}.", 422)
+            e.update(modelo=x["modelo"], porque=_linea(n._texto(x.get("porque"), "por qué ese modelo", 300), 300))
+        r.append(e)
     return n._d({"encargos": r, **({} if tablero is None else {"tablero": n._texto(tablero, "el tablero", TABLERO, False)})})
+
+
+def _elegibles(con, esp):
+    """Los modelos que la persona dejó elegir a quien coordina y que el vigilante sigue aceptando."""
+    return [m for m in esp.get("modelos") or [] if m in n.modelos(con)]
 
 
 def repartir(con, t):
@@ -375,16 +394,21 @@ def repartir(con, t):
         con.execute("UPDATE espacios SET tablero=?, tablero_en=? WHERE id=?", (d["tablero"], ahora(), eid))
     ids, repo = [], n.j(fila(con, eid)["config"])["repo"]
 
-    def crear(aid, titulo, encargo, espera):
+    elegibles = _elegibles(con, n.j(fila(con, eid)["config"]))
+
+    def crear(aid, titulo, encargo, espera, modelo=None):
         a = _agente(con, aid, "El agente")
         tid = n._crear_tarea(con, c["id"], a, conf, f"{a['nombre']}: {titulo}"[:200], encargo, _repo(a, repo))
         con.execute("UPDATE tareas SET despues_de=? WHERE id=?", (n._d(espera), tid))
+        if modelo in elegibles:
+            con.execute("UPDATE tareas SET modelo=? WHERE id=?", (modelo, tid))
         return tid
 
     _mensaje(con, eid, "entrega", t["agente"], breve(t, 1200), c["id"], t["id"])
     for x in d.get("encargos", []):
-        ids.append(crear(x["agente"], _linea(x["encargo"], 110), x["encargo"], [t["id"]]))
-        _mensaje(con, eid, "encargo", t["agente"], x["encargo"], c["id"], ids[-1], x["agente"])
+        ids.append(crear(x["agente"], _linea(x["encargo"], 110), x["encargo"], [t["id"]], x.get("modelo")))
+        nota = f"\n\nCon {x['modelo']}: {x['porque']}" if x.get("modelo") in elegibles else ""
+        _mensaje(con, eid, "encargo", t["agente"], x["encargo"] + nota, c["id"], ids[-1], x["agente"])
     if ids and conf["espacio"]["critico"]:
         crear(conf["espacio"]["critico"], "revisa la ronda", "", ids)
 
@@ -521,6 +545,18 @@ def con_archivos(con):
     return bool((n.vigilante(con).get("acepta") or {}).get("espacios"))
 
 
+def _guia_modelos(con, esp):
+    """Qué modelo puede sugerir quien coordina. Vacío si la persona no lo permitió."""
+    elegibles = _elegibles(con, esp)
+    if not elegibles:
+        return ""
+    propios = {a["id"]: a["modelo"] for a in con.execute("SELECT id, modelo FROM agentes") if a["id"] in esp["equipo"]}
+    return ("- modelo y porque (opcionales, dentro de cada encargo): cambia el modelo solo de esa tarea y di en una línea por qué. Puedes elegir:\n"
+            + "".join(f"  · {m}" + (f": {n.PARA_QUE[m]}" if m in n.PARA_QUE else "") + "\n" for m in elegibles)
+            + "  Si no mandas nada, cada quien usa el suyo: " + ", ".join(f"{a} {m}" for a, m in propios.items())
+            + ". Uno más capaz gasta más: pídelo cuando el error salga caro, y baja a uno ligero cuando alcance.\n")
+
+
 def instrucciones(con, t, conf, de_esta_ronda):
     c = n.fila_corrida(con, t["corrida_id"])
     e = fila(con, c["espacio_id"])
@@ -543,6 +579,7 @@ def instrucciones(con, t, conf, de_esta_ronda):
             "LO QUE TE TOCA\nDecide qué hace el equipo en esta ronda para acercarse al objetivo y repártelo. Lee primero qué usó y qué descartó la persona y "
             f"qué dijo el crítico. Al llamar a entregar manda:\n- encargos: hasta {cupo(con, conf)}, cada uno {{agente, encargo}}, solo para: {', '.join(esp['equipo'])}. "
             "Trabajan en ese orden y cada quien ve lo de los anteriores. El encargo dice qué entregar y cómo se sabe que quedó bien.\n"
+            + _guia_modelos(con, esp) +
             f"- tablero: el tablero completo reescrito, hasta {TABLERO:,} caracteres: qué se decidió, qué se probó, qué funcionó, qué sigue. Quita lo que ya no sirva.\n"
             "No tienes que darle trabajo a todos. Si nada vale la pena, manda encargos: [] y dilo: no se gasta más.")
     elif que == "critica":
