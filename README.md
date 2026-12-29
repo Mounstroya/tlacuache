@@ -77,6 +77,39 @@ Para que los agentes corran pruebas y vean sus pantallas en un navegador, instal
 ## Varios a la vez
 De fábrica va una tarea a la vez. Con `"max_paralelo": 3` en `/etc/agentes/topes.json` trabajan hasta tres espacios o corridas al mismo tiempo; dentro de cada uno siguen en orden. El cambio se toma sin reiniciar. Todos comparten tu plan y tus topes: gastan más rápido, no más. Calcula cerca de 1 GB de memoria por tarea y ajusta `MemoryMax` en `systemctl edit agentes-vigilante`.
 
+## Usar varias computadoras
+Las que tengas en casa pueden trabajar para el mismo panel. Cada una toma corridas o rondas completas, como si fuera otro par de manos, y si se apaga, otra sigue con lo que llevaba. A cada una se le llama **relevo**.
+
+1. **Pon las computadoras en la misma VPN** que el panel, por ejemplo Tailscale. El panel debe abrir en el navegador de la nueva.
+2. **Abre el panel con esa dirección** y entra en Ajustes > Computadoras > *Agregar una computadora*. Te da un código que se ve una sola vez.
+3. **Descarga Tlacuache en la nueva** y ejecuta el instalador. Te pide el código y que inicies sesión en Claude.
+   - Windows: ve [En Windows](#en-windows).
+   - Linux: `sudo vigilante/instalacion/instalar_relevo.sh`
+4. En unos segundos aparece como «Conectada».
+
+Lo que conviene saber:
+- **Cada computadora usa la cuenta de Claude con la que inicies sesión ahí**, y esa sesión no sale de ella. Si pones la misma en todas, comparten el mismo límite: avanzan más rápido, no gastan menos. Usa solo cuentas tuyas.
+- **Cada una respeta su reserva.** Sus topes están en su propio `/etc/agentes/topes.json`.
+- **Los espacios** solo los ayuda una computadora donde contestaste que sí puede trabajar sola.
+- **Los repos** se quedan en el equipo principal hasta que tú compartas cada uno: `"relevos": true` en su configuración, o `--relevos` al [agregarlo](vigilante/README.md#dar-acceso-a-un-repo). Viaja solo el último commit, nunca uno que guarde claves, y las ramas regresan al equipo principal.
+- **Para quitar una**, usa el botón Quitar del panel. Deja de recibir trabajo en ese momento.
+
+## En Windows
+Windows 10 (versión 2004 o posterior) u 11. Los agentes trabajan en un Linux pequeño dentro de Windows, con el mismo aislamiento: no ven tus discos ni tus programas, y si ya usas Ubuntu en Windows, ese no se toca. El panel vive en otra computadora; esta es un relevo.
+
+1. En GitHub, *Code > Download ZIP*, y extrae el archivo completo.
+2. Abre `windows\Instalar.cmd` con doble clic. Si Windows avisa que es de un editor desconocido, elige *Más información > Ejecutar de todas formas*.
+3. Si pide reiniciar, reinicia y ábrelo otra vez.
+4. Pega el código del panel y, cuando muestre una dirección para iniciar sesión en Claude, ábrela en tu navegador.
+
+Arranca cuando entras a Windows. Mientras la computadora duerme no trabaja, y otra sigue lo suyo; para que no se duerma, en *Configuración > Sistema > Energía* pon *Suspender: Nunca* con corriente. Para quitarlo todo: `windows\Desinstalar.cmd`.
+
+| Si pasa esto | Haz esto |
+|---|---|
+| «La virtualización no está encendida» | Actívala en la BIOS. Suele llamarse *Intel VT-x* o *SVM* |
+| No llega al panel, pero en el navegador sí abre | En `%UserProfile%\.wslconfig` pon `networkingMode=mirrored` bajo `[wsl2]`, ejecuta `wsl --shutdown` y repite el instalador |
+| Quieres ver qué hace | `wsl -d Tlacuache -- journalctl -u agentes-vigilante -n 30` |
+
 ## A fondo: cuando ya no vas a usar Claude
 El botón **Ya no voy a usar Claude**, en Inicio, pone a los espacios encendidos a gastar lo que te sobra: sin tu reserva, sin descansos y sin máximo de rondas por día. Tú dices por cuánto tiempo y se apaga solo al reiniciarse la semana. Pide tu contraseña. Si se llena la ventana de 5 horas, esperan y siguen.
 
@@ -113,7 +146,7 @@ Los porcentajes por agente son **aproximados**. Claude da un solo porcentaje por
 - Es un proyecto independiente, sin relación con Anthropic.
 
 ## Requisitos
-- Linux con systemd y un usuario con `sudo`.
+- Linux con systemd y un usuario con `sudo`. Windows sirve para [sumar computadoras](#en-windows), no para el panel.
 - Docker con Compose, y que tu usuario pueda usarlo.
 - Claude Code instalado y una suscripción que lo incluya.
 - Python 3.8 o posterior y estos programas. En Debian y Ubuntu:

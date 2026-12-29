@@ -22,6 +22,8 @@ sudo python3 vigilante/instalacion/agregar_repo.py mi-proyecto --ruta /ruta/al/r
 ```
 Monta solo su carpeta `.git`, de solo lectura, y guarda la configuración anterior a un lado. Después reinicia el servicio y activa el repo en Ajustes del panel con el mismo nombre. Con `--github dueño/repo` los agentes parten de GitHub y sus ramas regresan por el [integrador](../integrador/README.md).
 
+Con `--relevos` ese repo también llega a tus [otras computadoras](../README.md#usar-varias-computadoras).
+
 `revisar` corre fuera del servicio: marcará ese repo como FALTA aunque esté bien montado.
 
 ### Si algo falla
@@ -89,6 +91,16 @@ La copia trae solo el último commit, sin historial, otras ramas ni stash, y los
 
 ### Entregas anteriores
 Las de tareas terminadas de la misma corrida, y las de rondas anteriores del mismo espacio, aparecen en `previas/<tarea>/`, solo para leer. La corrida se comprueba con el registro local; si una es de otra corrida o de otro espacio, la tarea se rechaza. Una tarea con WebSearch o WebFetch no recibe las que salieron de un repo.
+
+## Relevos
+Un relevo es este mismo vigilante con `"relevo": true`, su propio token y sin repos. Los equipos no se hablan entre sí; todo pasa por el panel, con la suma comprobada y tamaño limitado:
+- **Repo:** el principal sube el último commit, sin historial ni configuración, y solo si no guarda claves. El relevo lo pide para la tarea que tiene en curso y git vuelve a comprobar el commit.
+- **Entrega:** el relevo la sube al terminar. Otro equipo solo puede bajar las que su tarea en curso puede leer. El principal recoge las ramas y, si hay integrador, se las deja.
+- **Se acepta** solo archivos normales dentro de su carpeta: ni enlaces, ni rutas hacia afuera, ni nombres de clave.
+
+El panel guarda las entregas 14 días, hasta 3 GB en total. Si un equipo lleva un minuto sin señal, su corrida pasa a otro; lo que mande después de una tarea que ya no es suya se descarta.
+
+`instalar_relevo.sh` se puede repetir: actualiza el programa y conserva tu configuración.
 
 ## Datos
 En `carpeta_datos`: `trabajo/`, `entregas/` (`entrega.bundle` y `cambios.patch`, o archivos), `registros/` (flujo completo), `historial.jsonl` (uso antes y después de cada tarea), `buzon.json` (eventos sin entregar) y `estado.json`. Con `max_paralelo` mayor que 1, cada carril de más guarda su buzón y su estado en `carriles/N/`; las otras carpetas son de todos.

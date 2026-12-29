@@ -150,8 +150,9 @@ def aceptadas(cfg):
     compartidos = [n for n, r in cfg["repos"].items() if r.get("relevos")]
     return {"modelos": list(cfg["modelos"]),
             "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
-            "repos": [] if cfg["relevo"] else list(cfg["repos"]), "espacios": True,
-            **({"recibe_repos": True} if cfg["relevo"] else {}), **({"compartidos": compartidos} if compartidos else {})}      # sabe montar archivos de rondas anteriores
+            "repos": [] if cfg["relevo"] else list(cfg["repos"]),
+            "espacios": True,       # sabe montar archivos de rondas anteriores
+            **({"recibe_repos": True} if cfg["relevo"] else {}), **({"compartidos": compartidos} if compartidos else {})}
 
 
 def leer_token(ruta):
