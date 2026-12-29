@@ -130,6 +130,7 @@ class Espacio(BaseModel):
     equipo: list[str] | None = None
     critico: str | None = None
     integrar: str | None = None
+    modelos: list[str] | None = Field(None, max_length=20)
     limites: dict[str, int] | None = None
 
 

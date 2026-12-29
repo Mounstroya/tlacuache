@@ -199,14 +199,14 @@ function Escribir({ e, onListo }) {
 
 function Formulario({ e, onListo, onDeshacer }) {
   const [cat, setCat] = useState(null)
-  const [f, setF] = useState(e && { ...e, critico: e.critico || '', repo: e.repo || '', integrar: e.integrar || 'no' })
+  const [f, setF] = useState(e && { ...e, critico: e.critico || '', repo: e.repo || '', integrar: e.integrar || 'no', modelos: e.modelos || [] })
   const carga = useAccion()
   const envio = useAccion()
   const cargar = () => carga.correr(async () => {
     const [c, d] = await Promise.all([api('GET', '/catalogo'), e ? null : api('GET', '/espacios')])
-    setCat({ agentes: c.agentes.filter((a) => a.activo), repos: c.repos.filter((x) => x.activo) })
+    setCat({ agentes: c.agentes.filter((a) => a.activo), repos: c.repos.filter((x) => x.activo), modelos: c.modelos || [], paraQue: c.para_que || {} })
     const hay = (id) => c.agentes.some((a) => a.id === id && a.activo) ? id : ''
-    if (!e) setF({ nombre: '', objetivo: '', contexto: '', repo: '', integrar: 'no', coordinador: hay('directora'), equipo: [], critico: hay('cliente_dificil'), limites: d.iniciales })
+    if (!e) setF({ nombre: '', objetivo: '', contexto: '', repo: '', integrar: 'no', coordinador: hay('directora'), equipo: [], modelos: [], critico: hay('cliente_dificil'), limites: d.iniciales })
   })
   useEffect(() => { cargar() }, [])
   if (carga.error) return <Aviso tipo="error" titulo="No se pudo preparar" accion={<button onClick={cargar}>Reintentar</button>}>{carga.error}</Aviso>
@@ -216,7 +216,7 @@ function Formulario({ e, onListo, onDeshacer }) {
     x.preventDefault()
     envio.correr(async () => {
       const { nombre, objetivo, contexto, coordinador, equipo, critico, repo } = f
-      const d = await api('POST', e ? `/espacios/${e.id}` : '/espacios', { nombre, objetivo, contexto, coordinador, equipo, critico: critico || null, repo: repo || null, integrar: repo ? f.integrar : 'no',
+      const d = await api('POST', e ? `/espacios/${e.id}` : '/espacios', { nombre, objetivo, contexto, coordinador, equipo, critico: critico || null, repo: repo || null, integrar: repo ? f.integrar : 'no', modelos: f.modelos,
         limites: Object.fromEntries(camposDeLimites().map(([k]) => [k, Number(f.limites[k])])) })
       if (onListo) await onListo(); else ir(`espacios/${d.id}`)
     })
@@ -235,6 +235,11 @@ function Formulario({ e, onListo, onDeshacer }) {
         <div className="opciones">{cat.agentes.filter((a) => a.id !== f.coordinador && a.id !== f.critico).map((a) => <label key={a.id} className="opcion">
           <input type="checkbox" checked={f.equipo.includes(a.id)} onChange={(x) => setF({ ...f, equipo: x.target.checked ? [...f.equipo, a.id] : f.equipo.filter((y) => y !== a.id) })} />
           <Cara id={a.id} /><span><b>{a.nombre}</b><span className="tenue">{a.descripcion}</span></span></label>)}</div></fieldset>
+      <fieldset><legend>Modelos que puede elegir quien coordina</legend>
+        <p className="tenue">Marca varios y en cada tarea sugerirá el que convenga, por ejemplo uno más capaz para hacer pruebas, y dirá por qué. Sin marcar, cada agente usa el suyo.</p>
+        <div className="opciones">{[...new Set([...cat.modelos, ...f.modelos])].map((m) => <label key={m} className="opcion">
+          <input type="checkbox" checked={f.modelos.includes(m)} onChange={(x) => setF({ ...f, modelos: x.target.checked ? [...f.modelos, m] : f.modelos.filter((y) => y !== m) })} />
+          <span><b>{m}</b><span className="tenue">{cat.paraQue[m]}</span></span></label>)}</div></fieldset>
       <label>Repo (opcional)<span className="tenue">Quien consulta internet no lo recibe.</span>
         <select value={f.repo} onChange={poner('repo')}><option value="">Ninguno</option>{cat.repos.map((x) => <option key={x.nombre}>{x.nombre}</option>)}</select></label>
       {f.repo && <label>Qué pasa con cada cambio terminado<span className="tenue">Lo hace el integrador, un programa aparte que se instala una vez. Los agentes nunca ven la clave de GitHub.</span>
