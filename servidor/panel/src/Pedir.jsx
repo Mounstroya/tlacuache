@@ -27,7 +27,7 @@ export default function Pedir({ recargar, automatico }) {
           <p><strong>{x.falta === 'tipo' ? 'No supe qué tipo de trabajo es. Elígelo:' : x.falta === 'repo' ? 'Falta saber en qué repo:' : 'Esto entendí. Cámbialo si no es así:'}</strong></p>
           <div className="pareja">
             <label>Trabajo<select value={x.tipo || ''} onChange={(e) => entender({ tipo: e.target.value, ...(x.repo && { repo: x.repo }) })}>
-              {!x.tipo && <option value="" disabled>Elige…</option>}{x.tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></label>
+              {!x.tipo && <option value="" disabled>Elige…</option>}{x.tipos.map((tipo) => <option key={tipo.id} value={tipo.id}>{tipo.nombre}</option>)}</select></label>
             {x.usa_repo && <label>Repo<select value={x.repo || ''} onChange={(e) => entender({ tipo: x.tipo, repo: e.target.value })}>
               {!x.repo && <option value="" disabled>Elige…</option>}{x.repos.map((r) => <option key={r}>{r}</option>)}</select></label>}
           </div>

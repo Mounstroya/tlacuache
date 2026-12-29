@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from './api.js'
 import { Bloque, Cabeza, Cara, Confirmar, Estado, Error_, Sirvio, Vacio, avisar, duracion, fecha, nombreAgente, numero, plural, recortar, useAccion } from './util.jsx'
+import { formato } from './fechas.js'
 import Icono from './Iconos.jsx'
 import { EstadoEspacio } from './Espacios.jsx'
 import { Tareas } from './Corridas.jsx'
@@ -8,8 +9,8 @@ import { Diferencias } from './Ajustes.jsx'
 import { Tarjeta } from './Bandeja.jsx'
 import Pedir from './Pedir.jsx'
 
-const ORIGEN = { admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' }
-const TIPOS = { limites: 'límites', espacio: 'espacio', repo: 'repo permitido' }
+const origenes = () => ({ admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' })
+const tiposDeCambio = () => ({ limites: 'límites', espacio: 'espacio', repo: 'repo permitido' })
 
 export default function Inicio({ r, recargar }) {
   const automatico = r.modo === 'automatico'
@@ -17,7 +18,7 @@ export default function Inicio({ r, recargar }) {
   const encendidos = r.espacios.filter((e) => e.estado !== 'apagado')
   return (
     <>
-      <Cabeza sobre={new Intl.DateTimeFormat('es-MX', { timeZone: r.zona_horaria, weekday: 'long', day: 'numeric', month: 'long' }).format(r.ahora * 1000)} titulo="Inicio"
+      <Cabeza sobre={formato({ timeZone: r.zona_horaria, weekday: 'long', day: 'numeric', month: 'long' }).format(r.ahora * 1000)} titulo="Inicio"
         accion={<a className="boton" href="#/nueva"><Icono n="mas" t={18} />Nueva corrida</a>} />
       <div className="inicio">
         <div className="columna">
@@ -104,7 +105,7 @@ function Uso({ r }) {
   )
 }
 
-const RATOS = [[2, '2 horas'], [5, '5 horas'], [10, '10 horas'], [168, 'Hasta que se reinicie la semana']]
+const ratos = () => [[2, '2 horas'], [5, '5 horas'], [10, '10 horas'], [168, 'Hasta que se reinicie la semana']]
 
 /** «Ya no voy a usar Claude»: los agentes gastan lo que sobra, sin reserva ni descansos. */
 function AFondo({ r, recargar }) {
@@ -122,7 +123,7 @@ function AFondo({ r, recargar }) {
         : <button className="principal" disabled={r.paro.activo} onClick={() => setAbierto(true)}>Ya no voy a usar Claude</button>}</div>
       {abierto && <Confirmar titulo="Trabajar a fondo" boton="Empezar" onCerrar={() => setAbierto(false)}
         onConfirmar={async (clave) => { await api('POST', '/a-fondo', { horas, clave }); avisar('A fondo encendido'); await recargar() }}>
-        <label>¿Por cuánto tiempo?<select value={horas} onChange={(e) => setHoras(Number(e.target.value))}>{RATOS.map(([h, n]) => <option key={h} value={h}>{n}</option>)}</select></label>
+        <label>¿Por cuánto tiempo?<select value={horas} onChange={(e) => setHoras(Number(e.target.value))}>{ratos().map(([h, n]) => <option key={h} value={h}>{n}</option>)}</select></label>
         <p>{encendidos > 0 ? `Trabajan los ${plural(encendidos, 'espacio encendido', 'espacios encendidos')}, hasta ${plural(r.carriles || 1, 'a la vez', 'a la vez')}.` : 'No tienes espacios encendidos: enciende alguno para que haya trabajo.'} Si se llena la ventana de 5 horas, esperan y siguen al reiniciarse.</p>
         <p>Mientras dure, te queda muy poco uso para ti. Puedes quitarlo cuando quieras y se apaga solo al reiniciarse la semana.</p>
         <p className="tenue">El uso extra de pago sigue prohibido.</p></Confirmar>}
@@ -148,7 +149,7 @@ function Medidor({ nombre, v, tope, nota, ahora }) {
 }
 
 function Actual({ c, ahora }) {
-  const trabaja = c.tareas.find((t) => t.estado === 'corriendo')
+  const trabaja = c.tareas.find((tarea) => tarea.estado === 'corriendo')
   const avance = c.tareas_total ? Math.round(c.tareas_hechas / c.tareas_total * 100) : 0
   return (
     <>
@@ -180,7 +181,7 @@ function PorDecidir({ r, pendientes, recargar }) {
           <li key={`c${c.id}`} className="renglon">
             <Cara id={c.config.agentes[0]?.agente} />
             <div className="cuerpo">
-              <p className="tenue">{c.estado === 'borrador' ? 'Borrador' : 'Propuesta'} #{c.id} · {ORIGEN[c.origen] || 'creada por ti'}</p>
+              <p className="tenue">{c.estado === 'borrador' ? 'Borrador' : 'Propuesta'} #{c.id} · {origenes()[c.origen] || 'creada por ti'}</p>
               <a className="titulo" href={`#/corrida/${c.id}`}>{recortar(c.objetivo, 160)}</a>
               <p className="tenue">{plural(c.tareas_total, 'tarea', 'tareas')} · reserva {c.config.topes.reserva_semanal}%</p>
               <a className="boton principal" href={`#/corrida/${c.id}`}>Revisar y decidir</a>
@@ -202,7 +203,7 @@ function PorDecidir({ r, pendientes, recargar }) {
           <li key={`x${x.id}`} className="renglon">
             <span className="cuadro-icono"><Icono n="ajustes" t={18} /></span>
             <div className="cuerpo">
-              <strong>Cambio de configuración: {TIPOS[x.tipo] || x.tipo}</strong>
+              <strong>Cambio de configuración: {tiposDeCambio()[x.tipo] || x.tipo}</strong>
               <p className="nota-estado">{x.razones.join(' ')}</p>
               <Diferencias cambios={x.resumen} />
               <div className="fila suelta botones">

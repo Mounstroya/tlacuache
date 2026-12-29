@@ -6,47 +6,47 @@ import Semana from './Semana.jsx'
 import Icono from './Iconos.jsx'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Confirmar, Dato, Error_, Estado, Sirvio, Vacio, avisar, colorAgente, duracion, fecha, nombreAgente, numero, plural, recortar, useAccion } from './util.jsx'
 
-const SIRVIO = { si: 'te sirvió', mas_o_menos: 'te sirvió más o menos', no: 'no te sirvió' }
+const comoSirvio = () => ({ si: 'te sirvió', mas_o_menos: 'te sirvió más o menos', no: 'no te sirvió' })
 const nombrar = (l) => l.slice(0, 3).map((x) => x.titulo).join(', ') + (l.length > 3 ? ` y ${l.length - 3} más` : '')
 
-const Marca = ({ t }) => t.estado === 'terminada' && !t.bloqueada ? <span className="cara hecha"><Icono n="listo" t={16} /></span> : <Cara id={t.agente} />
+const Marca = ({ tarea }) => tarea.estado === 'terminada' && !tarea.bloqueada ? <span className="cara hecha"><Icono n="listo" t={16} /></span> : <Cara id={tarea.agente} />
 
 export function Tareas({ c, compacto, onQuitar }) {
   return (
     <ol className="tareas">
-      {c.tareas.map((t) => {
-        const cabeza = <><Marca t={t} /><span className="cuerpo"><span className="titulo">{t.titulo}</span>
-          <span className="tenue">{nombreAgente(t.agente)}{t.minutos > 0 && ` · ${numero(t.minutos)} min`}{t.tokens > 0 && ` · ${numero(t.tokens)} tokens`}{t.espera_a.length > 0 && ` · espera a: ${t.espera_a.length > 1 ? `${t.espera_a.length} tareas` : recortar(nombrar(t.espera_a), 60)}`}</span></span>
-          <Estado de={t.estado} /></>
+      {c.tareas.map((tarea) => {
+        const cabeza = <><Marca tarea={tarea} /><span className="cuerpo"><span className="titulo">{tarea.titulo}</span>
+          <span className="tenue">{nombreAgente(tarea.agente)}{tarea.minutos > 0 && ` · ${numero(tarea.minutos)} min`}{tarea.tokens > 0 && ` · ${numero(tarea.tokens)} tokens`}{tarea.espera_a.length > 0 && ` · espera a: ${tarea.espera_a.length > 1 ? `${tarea.espera_a.length} tareas` : recortar(nombrar(tarea.espera_a), 60)}`}</span></span>
+          <Estado de={tarea.estado} /></>
         return (
-          <li key={t.id}>
-            {compacto ? <div className="tarea">{cabeza}</div> : <details><summary className="tarea">{cabeza}</summary><Tarea t={t} c={c} onQuitar={onQuitar} /></details>}
-            {t.error && <p className="nota-estado">{t.error}</p>}
-            {!compacto && t.bloqueada && <p className="nota-estado">El agente terminó sin poder hacer el trabajo. Mira qué le faltó en su resultado.</p>}
+          <li key={tarea.id}>
+            {compacto ? <div className="tarea">{cabeza}</div> : <details><summary className="tarea">{cabeza}</summary><Tarea tarea={tarea} c={c} onQuitar={onQuitar} /></details>}
+            {tarea.error && <p className="nota-estado">{tarea.error}</p>}
+            {!compacto && tarea.bloqueada && <p className="nota-estado">El agente terminó sin poder hacer el trabajo. Mira qué le faltó en su resultado.</p>}
           </li>)
       })}
     </ol>
   )
 }
 
-function Tarea({ t, c, onQuitar }) {
+function Tarea({ tarea, c, onQuitar }) {
   const antes = c.estado === 'borrador' || c.estado === 'propuesta'
   return (
     <div className="interior">
-      {t.encargo && <p className="texto">{t.encargo}</p>}
-      {t.resultado && <><h4>Resultado</h4><pre tabIndex="0">{t.resultado}</pre></>}
-      {t.mensaje_final && <details><summary>Mensaje final del agente</summary><pre>{t.mensaje_final}</pre></details>}
-      {(t.rama || t.archivos.length > 0) && <p className="tenue">{t.rama && <>Rama <code>{t.rama}</code>. </>}
-        {t.archivos.length > 0 && <>Archivos en <code>entregas/{t.id}/</code>: {t.archivos.map((a) => <code key={a}>{a}</code>)}</>}</p>}
+      {tarea.encargo && <p className="texto">{tarea.encargo}</p>}
+      {tarea.resultado && <><h4>Resultado</h4><pre tabIndex="0">{tarea.resultado}</pre></>}
+      {tarea.mensaje_final && <details><summary>Mensaje final del agente</summary><pre>{tarea.mensaje_final}</pre></details>}
+      {(tarea.rama || tarea.archivos.length > 0) && <p className="tenue">{tarea.rama && <>Rama <code>{tarea.rama}</code>. </>}
+        {tarea.archivos.length > 0 && <>Archivos en <code>entregas/{tarea.id}/</code>: {tarea.archivos.map((a) => <code key={a}>{a}</code>)}</>}</p>}
       <details>
         <summary>Instrucciones y herramientas</summary>
-        <p className="texto">{t.rol}</p>
-        <p className="tenue">Puede usar: {t.herramientas.join(', ')}{t.repo && `. Repo: ${t.repo}`}</p>
+        <p className="texto">{tarea.rol}</p>
+        <p className="tenue">Puede usar: {tarea.herramientas.join(', ')}{tarea.repo && `. Repo: ${tarea.repo}`}</p>
       </details>
-      <p className="tenue">{t.modelo} · hasta {t.max_turnos} turnos y {t.max_minutos} min
-        {t.tokens > 0 && ` · usó ${numero(t.tokens)} tokens, ${t.turnos} turnos y ${numero(t.minutos)} min`}</p>
-      {t.calificacion && <p className="tenue">Le diste {t.calificacion} de 5.{t.comentario && ` ${t.comentario}`}</p>}
-      {antes && c.tareas.length > 1 && <button className="enlace rojo" onClick={() => onQuitar(t)}>Quitar tarea</button>}
+      <p className="tenue">{tarea.modelo} · hasta {tarea.max_turnos} turnos y {tarea.max_minutos} min
+        {tarea.tokens > 0 && ` · usó ${numero(tarea.tokens)} tokens, ${tarea.turnos} turnos y ${numero(tarea.minutos)} min`}</p>
+      {tarea.calificacion && <p className="tenue">Le diste {tarea.calificacion} de 5.{tarea.comentario && ` ${tarea.comentario}`}</p>}
+      {antes && c.tareas.length > 1 && <button className="enlace rojo" onClick={() => onQuitar(tarea)}>Quitar tarea</button>}
     </div>
   )
 }
@@ -67,7 +67,7 @@ function Calificar({ c, onListo }) {
   )
 }
 
-const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+const diasCortos = () => ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 function Semanal({ c, modo, onListo }) {
   const [d, setD] = useState(c.repeticion || { dias: [], hora: '09:00' })
@@ -75,11 +75,11 @@ function Semanal({ c, modo, onListo }) {
   const guardar = (dias) => correr(async () => { const n = await api('POST', `/corridas/${c.id}/repeticion`, { dias, hora: d.hora }); setD(n.repeticion || { ...d, dias: [] }); avisar('Guardado'); onListo(n) })
   const igual = JSON.stringify([c.repeticion?.dias || [], c.repeticion?.hora]) === JSON.stringify([d.dias, d.dias.length ? d.hora : undefined])
   return (
-    <details open={Boolean(c.repeticion)}><summary>{c.repeticion ? `Se repite: ${c.repeticion.dias.map((x) => DIAS[x]).join(', ')} a las ${c.repeticion.hora}` : 'Repetir cada semana'}</summary>
+    <details open={Boolean(c.repeticion)}><summary>{c.repeticion ? `Se repite: ${c.repeticion.dias.map((x) => diasCortos()[x]).join(', ')} a las ${c.repeticion.hora}` : 'Repetir cada semana'}</summary>
       <p className="tenue">Ese día, si te sobra uso, {modo === 'automatico' ? 'la propone y empieza sola.' : 'deja lista la propuesta y te avisa. No empieza hasta que la apruebes.'}</p>
       {modo === 'manual' && <p className="nota-estado">Estás en modo Manual: no propone nada hasta que actives Aviso en Ajustes.</p>}
       {c.repeticion?.motivo && <p className="nota-estado">La última vez no se propuso: {c.repeticion.motivo}</p>}
-      <div className="dias" role="group" aria-label="Días">{DIAS.map((n, i) => <button key={n} type="button" aria-pressed={d.dias.includes(i)} className={d.dias.includes(i) ? 'principal' : ''}
+      <div className="dias" role="group" aria-label="Días">{diasCortos().map((n, i) => <button key={n} type="button" aria-pressed={d.dias.includes(i)} className={d.dias.includes(i) ? 'principal' : ''}
         onClick={() => setD({ ...d, dias: d.dias.includes(i) ? d.dias.filter((x) => x !== i) : [...d.dias, i].sort() })}>{n}</button>)}</div>
       <label>Desde las<input type="time" required value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} /></label>
       <Error_ texto={error} />
@@ -110,8 +110,8 @@ export function Detalle({ id, recargar, parado, r }) {
   }, [id])
   useEffect(() => {
     cargar()
-    const t = setInterval(() => { if (!document.hidden) cargar() }, 5000)
-    return () => clearInterval(t)
+    const reloj = setInterval(() => { if (!document.hidden) cargar() }, 5000)
+    return () => clearInterval(reloj)
   }, [cargar, parado])
   if (!c) return fallo ? <Aviso tipo="error" titulo="No se pudo abrir la corrida" accion={<a className="boton" href="#/historial">Ir al historial</a>}>{fallo}</Aviso> : <Cargando />
 
@@ -119,11 +119,11 @@ export function Detalle({ id, recargar, parado, r }) {
   const refrescar = () => Promise.all([cargar(), recargar()])
   const antes = c.estado === 'borrador' || c.estado === 'propuesta'
   const viva = c.estado === 'aprobada' || c.estado === 'corriendo'
-  const cerrando = !viva && c.tareas.some((t) => t.estado === 'corriendo')
-  const reanudable = ['pausada', 'detenida', 'fallida'].includes(c.estado) && c.aprobada && (!c.espacio_id || c.estado === 'pausada') && c.tareas.some((t) => ['pausada', 'pendiente'].includes(t.estado))
+  const cerrando = !viva && c.tareas.some((tarea) => tarea.estado === 'corriendo')
+  const reanudable = ['pausada', 'detenida', 'fallida'].includes(c.estado) && c.aprobada && (!c.espacio_id || c.estado === 'pausada') && c.tareas.some((tarea) => ['pausada', 'pendiente'].includes(tarea.estado))
   const k = c.config
   const lista = <Bloque titulo="Tareas" lado={<span className="tenue">{c.tareas_hechas} de {c.tareas_total}</span>}>
-    <Tareas c={c} onQuitar={(t) => accion.correr(async () => { setC(await api('DELETE', `/corridas/${c.id}/tareas/${t.id}`)) })} />
+    <Tareas c={c} onQuitar={(tarea) => accion.correr(async () => { setC(await api('DELETE', `/corridas/${c.id}/tareas/${tarea.id}`)) })} />
     {antes && <AgregarTarea c={c} onListo={setC} />}</Bloque>
   return (
     <>
@@ -186,9 +186,9 @@ export function Detalle({ id, recargar, parado, r }) {
                 {c.iniciada && <><dt>Uso semanal aproximado</dt><dd>{plural(c.consumo_semanal, 'punto', 'puntos')}. Incluye lo que tú usaste al mismo tiempo.</dd></>}
               </dl></details>
             {!c.rechazada && !c.espacio_id && c.estado !== 'borrador' && r && <Semanal c={c} modo={r.modo} onListo={setC} />}
-            {c.tareas.some((t) => t.memoria) && <details><summary>Lo que ya sabía</summary>
+            {c.tareas.some((tarea) => tarea.memoria) && <details><summary>Lo que ya sabía</summary>
               <p className="tenue">Resumen de corridas anteriores que recibió cada tarea.</p>
-              {c.tareas.filter((t) => t.memoria).map((t) => <div key={t.id}><p><b>{t.titulo}</b></p><pre>{t.memoria}</pre></div>)}</details>}
+              {c.tareas.filter((tarea) => tarea.memoria).map((tarea) => <div key={tarea.id}><p><b>{tarea.titulo}</b></p><pre>{tarea.memoria}</pre></div>)}</details>}
             <details><summary>Bitácora</summary><ul className="bitacora">{c.eventos.map((e) => (
               <li key={e.id}><span className="tenue">{fecha(e.creado)}</span> {e.actor}: {e.tipo.replaceAll('_', ' ')}{e.texto && ` · ${e.texto}`}</li>))}</ul></details>
           </section>
@@ -217,8 +217,8 @@ function AgregarTarea({ c, onListo }) {
         <label>Qué debe hacer<textarea required rows="4" maxLength="8000" value={d.encargo} onChange={poner('encargo')} /></label>
         <fieldset><legend>Espera a (opcional)</legend>
           <p className="tenue">Sin marcar nada, el Revisor espera a todos los demás y el resto no espera a nadie.</p>
-          {c.tareas.map((t) => <label key={t.id} className="casilla"><input type="checkbox" checked={d.despues_de.includes(t.id)}
-            onChange={(e) => setD({ ...d, despues_de: e.target.checked ? [...d.despues_de, t.id] : d.despues_de.filter((x) => x !== t.id) })} /><span>{t.titulo}</span></label>)}
+          {c.tareas.map((tarea) => <label key={tarea.id} className="casilla"><input type="checkbox" checked={d.despues_de.includes(tarea.id)}
+            onChange={(e) => setD({ ...d, despues_de: e.target.checked ? [...d.despues_de, tarea.id] : d.despues_de.filter((x) => x !== tarea.id) })} /><span>{tarea.titulo}</span></label>)}
         </fieldset>
         <Error_ texto={error} />
         <button className="tono" disabled={ocupado}>Agregar tarea</button>
@@ -247,7 +247,7 @@ export function Historial() {
         <ul className="cajas">{lista?.map((c) => (
           <li key={c.id}><a href={`#/corrida/${c.id}`}>
             <span className="cuerpo"><span className="titulo">{recortar(c.objetivo, 160)}</span>
-              <span className="tenue">#{c.id} · {c.espacio_id ? 'ronda de un espacio' : c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · ${SIRVIO[c.sirvio] || `calificación ${numero(c.calificacion)}`}` : ''}</span></span>
+              <span className="tenue">#{c.id} · {c.espacio_id ? 'ronda de un espacio' : c.perfil} · {fecha(c.creada)} · {c.tareas_hechas} de {c.tareas_total} tareas{c.calificacion ? ` · ${comoSirvio()[c.sirvio] || `calificación ${numero(c.calificacion)}`}` : ''}</span></span>
             <Estado de={c.en_fila ? 'en_fila' : c.estado} rechazada={c.rechazada} />
           </a></li>))}</ul>
         {ocupado && <Cargando />}
