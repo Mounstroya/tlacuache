@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import avisos, integrador_api, mcps, panel_api, vigilante_api
+from . import avisos, integrador_api, mcps, panel_api, relevos, vigilante_api
 from .config import Config, desde_entorno
 from .db import Base
 from .negocio import ErrorNegocio
@@ -50,7 +50,8 @@ class Borde:
             return await JSONResponse({"detail": "Host no permitido. Agrégalo a HOSTS_PERMITIDOS."}, 400)(scope, receive, enviar)
         if scope["method"] not in ("GET", "HEAD", "OPTIONS"):
             largo = cab.get(b"content-length", b"")
-            if b"transfer-encoding" in cab or (largo and (not largo.isdigit() or int(largo) > MAX_CUERPO)):
+            if b"transfer-encoding" in cab or (largo and (not largo.isdigit() or int(largo) > (
+                    relevos.MAX_REPO if scope["method"] == "PUT" and relevos.SUBIDA.fullmatch(ruta) else MAX_CUERPO))):
                 return await JSONResponse({"detail": "La petición es demasiado grande."}, 413)(scope, receive, enviar)
         await self.mcp.get(ruta, self.app)(scope, receive, enviar)
 

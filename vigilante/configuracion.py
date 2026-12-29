@@ -25,7 +25,7 @@ PREDETERMINADOS = {
     "comandos": [], "dominios_comandos": [],
     "dominios_claude": ["api.anthropic.com", "platform.claude.com", "console.anthropic.com"],
     "limpieza": {"dias": 14, "trabajo_mb": 5120, "registros_mb": 512}, "disco_libre_min_mb": 2048,
-    "rutas_solo_lectura": [], "repos": {},
+    "rutas_solo_lectura": [], "repos": {}, "relevo": False,
     "identidad_git": {"nombre": "Agente", "correo": "agente@localhost"},
 }
 
@@ -133,8 +133,14 @@ def cargar_config(ruta):
             raise ErrorConfiguracion("El repo {} necesita una ruta absoluta".format(nombre))
         if not isinstance(r.get("permitir", []), list):
             raise ErrorConfiguracion("«permitir» del repo {} debe ser una lista".format(nombre))
+        if not isinstance(r.get("relevos", False), bool):
+            raise ErrorConfiguracion("«relevos» del repo {} debe ser true o false".format(nombre))
         if r.get("rama") is not None and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", str(r["rama"])):
             raise ErrorConfiguracion("Rama no válida en el repo {}".format(nombre))
+    if not isinstance(cfg["relevo"], bool):
+        raise ErrorConfiguracion("«relevo» debe ser true o false")
+    if cfg["relevo"] and (cfg["repos"] or cfg["carpeta_salida"]):
+        raise ErrorConfiguracion("Un relevo no lleva repos ni carpeta_salida: se los pasa el equipo principal")
     return cfg
 
 
@@ -143,7 +149,8 @@ def aceptadas(cfg):
     sin_bash = cfg["aislamiento"] == "bwrap" and not shutil.which("socat")
     return {"modelos": list(cfg["modelos"]),
             "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
-            "repos": list(cfg["repos"]), "espacios": True}      # sabe montar archivos de rondas anteriores
+            "repos": [] if cfg["relevo"] else list(cfg["repos"]), "recibe_repos": cfg["relevo"],
+            "compartidos": [n for n, r in cfg["repos"].items() if r.get("relevos")], "espacios": True}      # sabe montar archivos de rondas anteriores
 
 
 def leer_token(ruta):

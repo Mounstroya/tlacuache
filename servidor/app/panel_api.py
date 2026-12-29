@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, reporte, seguridad as seg
+from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, relevos, reporte, seguridad as seg
 
 COOKIE = "sesion_agentes"
 
@@ -304,6 +304,31 @@ def poner_a_fondo(datos: AFondo, request: Request):
     with s.base.escribir() as con:
         n.poner_a_fondo(con, datos.horas)
         return n.resumen(con, s.cfg)
+
+
+class Equipo(Clave):
+    nombre: str = Field(max_length=40)
+
+
+@rutas.get("/equipos")
+def equipos(request: Request):
+    s = request.app.state
+    with s.base.leer() as con:
+        return relevos.listar(con, s.cfg)
+
+
+@rutas.post("/equipos")
+def agregar_equipo(datos: Equipo, request: Request):
+    confirmar_clave(request, datos.clave)
+    with request.app.state.base.escribir() as con:
+        return relevos.agregar(con, datos.nombre)
+
+
+@rutas.post("/equipos/{eid}/quitar")
+def quitar_equipo(eid: int, request: Request):
+    with request.app.state.base.escribir() as con:
+        relevos.quitar(con, eid)
+        return {"ok": True}
 
 
 @rutas.get("/bandeja")

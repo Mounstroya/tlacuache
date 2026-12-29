@@ -1,16 +1,22 @@
 """API del vigilante, tal como la describe CONTRATO.md."""
+import os
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import negocio as n
-from .db import ajuste
-from .seguridad import bearer, iguales
+from . import negocio as n, relevos
+from .db import ahora, ajuste
+from .seguridad import bearer
 
 
 def exigir_vigilante(request: Request):
-    if not iguales(bearer(request.headers.get("authorization")), request.app.state.cfg.token_vigilante):
+    s = request.app.state
+    with s.base.leer() as con:
+        request.state.equipo = relevos.de_token(con, s.cfg, bearer(request.headers.get("authorization")))
+    if request.state.equipo is None:
         raise HTTPException(401, "Token del vigilante inválido.", {"WWW-Authenticate": "Bearer"})
 
 
@@ -53,6 +59,8 @@ class Acepta(BaseModel):
     herramientas: list[str] = Field(max_length=100)
     repos: list[str] | None = Field(None, max_length=1000)  # None: un vigilante anterior, que no los informa
     espacios: bool = False  # sabe montar archivos de rondas anteriores
+    compartidos: list[str] = Field([], max_length=1000)  # los repos que el principal deja ir a los relevos
+    recibe_repos: bool = False  # un relevo: los repos le llegan por aquí
 
 
 class Latido(BaseModel):
@@ -90,20 +98,20 @@ class Evento(BaseModel):
 @rutas.post("/latido")
 def latido(datos: Latido, request: Request):
     s = request.app.state
-    with s.base.escribir() as con:
+    with relevos.como(request.state.equipo), s.base.escribir() as con:
         return n.recibir_latido(con, s.cfg, datos.model_dump())
 
 
 @rutas.post("/tareas/siguiente")
 def siguiente(datos: Siguiente, request: Request):
     s = request.app.state
-    with s.base.escribir() as con:
+    with relevos.como(request.state.equipo), s.base.escribir() as con:
         return n.siguiente_tarea(con, s.cfg, datos.corrida_id, datos.commits)
 
 
 @rutas.post("/tareas/{tarea_id}/evento")
 def evento(tarea_id: int, datos: Evento, request: Request):
-    with request.app.state.base.escribir() as con:
+    with relevos.como(request.state.equipo), request.app.state.base.escribir() as con:
         return n.recibir_evento(con, tarea_id, datos.model_dump())
 
 
@@ -118,3 +126,95 @@ def config(request: Request):
             "perfiles": [{k: p[k] for k in ("id", "nombre", "agentes")} for p in c["perfiles"] if p["activo"]],
             "agentes": [{k: a[k] for k in campos_a} for a in c["agentes"] if a["activo"]],
             "limites": ajuste(con, "limites"), "modo": ajuste(con, "modo"), "zona_horaria": s.cfg.zona_horaria}
+
+
+# ---------------------------------------------------------------- archivos entre equipos
+
+def _principal(request):
+    if request.state.equipo:
+        raise HTTPException(403, "Solo el equipo principal.")
+
+
+@rutas.put("/repos/{nombre}")
+async def subir_repo(nombre: str, request: Request):
+    """El principal deja aquí el último commit de un repo que comparte."""
+    _principal(request)
+    s, commit = request.app.state, request.headers.get("x-commit", "")
+    if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+        raise HTTPException(422, "Falta X-Commit.")
+    with s.base.leer() as con:
+        if not con.execute("SELECT 1 FROM repos WHERE nombre=? AND activo=1", (nombre,)).fetchone():
+            raise HTTPException(404, "Ese repo no está encendido en el panel.")
+        van = relevos.guardado(con)
+    ruta, suma, tam = await relevos.recibir(request, s.cfg, relevos.MAX_REPO, van)
+    with s.base.escribir() as con:
+        os.replace(ruta, relevos.carpeta(s.cfg, "repos") / f"{nombre}.tgz")
+        con.execute("INSERT INTO repos_guardados VALUES(?,?,?,?,?) ON CONFLICT(nombre) DO UPDATE SET commit_=excluded.commit_, "
+                    "sha256=excluded.sha256, tam=excluded.tam, creado=excluded.creado", (nombre, commit, suma, tam, ahora()))
+    return {"ok": True}
+
+
+@rutas.get("/repos/{nombre}")
+def bajar_repo(nombre: str, request: Request):
+    s, eq = request.app.state, request.state.equipo
+    with s.base.leer() as con:
+        if not any(t["repo"] == nombre for t in relevos.en_curso(con, eq)):
+            raise HTTPException(403, "Ninguna tarea de este equipo usa ese repo.")
+        f = con.execute("SELECT * FROM repos_guardados WHERE nombre=?", (nombre,)).fetchone()
+        ruta = relevos.carpeta(s.cfg, "repos") / f"{nombre}.tgz"
+        if not f or not ruta.is_file():
+            return JSONResponse({"espera": True}, 202)     # el principal lo sube en su siguiente vuelta
+    if request.headers.get("x-tengo") == f["commit_"]:
+        return Response(headers={"X-Igual": "1", "X-Commit": f["commit_"]})
+    return FileResponse(ruta, media_type="application/gzip", headers={"X-SHA256": f["sha256"], "X-Commit": f["commit_"]})
+
+
+@rutas.put("/tareas/{tarea_id}/entrega")
+async def subir_entrega(tarea_id: int, request: Request):
+    s, eq = request.app.state, request.state.equipo
+    with s.base.leer() as con:
+        t = con.execute("SELECT equipo, estado FROM tareas WHERE id=?", (tarea_id,)).fetchone()
+        if not t or t["equipo"] != eq or t["estado"] not in ("corriendo", "terminada", "pausada"):
+            raise HTTPException(409, "Esa tarea no es de este equipo.")
+        van = relevos.guardado(con)
+    ruta, suma, tam = await relevos.recibir(request, s.cfg, relevos.MAX_ENTREGA, van)
+    with s.base.escribir() as con:
+        # Pudo pasar a otro equipo mientras subía.
+        if not con.execute("SELECT 1 FROM tareas WHERE id=? AND equipo=?", (tarea_id, eq)).fetchone():
+            os.unlink(ruta)
+            raise HTTPException(409, "Esa tarea ya la tiene otro equipo.")
+        os.replace(ruta, relevos.carpeta(s.cfg, "entregas") / f"{tarea_id}.tgz")
+        con.execute("INSERT INTO entregas_guardadas VALUES(?,?,?,?,?,0) ON CONFLICT(tarea_id) DO UPDATE SET equipo=excluded.equipo, "
+                    "sha256=excluded.sha256, tam=excluded.tam, creada=excluded.creada, traida=0", (tarea_id, eq, suma, tam, ahora()))
+        pedidas = ajuste(con, "entregas_pedidas") or {}
+        if pedidas.pop(str(tarea_id), None):
+            n.guardar_ajuste(con, "entregas_pedidas", pedidas)
+    return {"ok": True}
+
+
+@rutas.get("/tareas/{tarea_id}/entrega")
+def bajar_entrega(tarea_id: int, request: Request):
+    s, eq = request.app.state, request.state.equipo
+    with s.base.escribir() as con:
+        if eq and not relevos.le_toca(con, eq, tarea_id):
+            raise HTTPException(403, "La tarea en curso de este equipo no usa esa entrega.")
+        t = con.execute("SELECT t.*, c.espacio_id FROM tareas t JOIN corridas c ON c.id=t.corrida_id WHERE t.id=? AND t.estado='terminada'",
+                        (tarea_id,)).fetchone()
+        f = con.execute("SELECT * FROM entregas_guardadas WHERE tarea_id=?", (tarea_id,)).fetchone()
+        ruta = relevos.carpeta(s.cfg, "entregas") / f"{tarea_id}.tgz"
+        if not t or not (f and ruta.is_file()) and (t["equipo"] or not eq):
+            raise HTTPException(404, "Esa entrega no está guardada.")
+        if not f or not ruta.is_file():
+            relevos.pedir(con, tarea_id)
+            return JSONResponse({"espera": True}, 202)
+    return FileResponse(ruta, media_type="application/gzip", headers={
+        "X-SHA256": f["sha256"], "X-Corrida": str(t["corrida_id"]), "X-Espacio": str(t["espacio_id"] or ""),
+        "X-Repo": t["repo"] or "", "X-Base": t["commit_base"] or ""})
+
+
+@rutas.post("/tareas/{tarea_id}/entrega/traida")
+def entrega_traida(tarea_id: int, request: Request):
+    _principal(request)
+    with request.app.state.base.escribir() as con:
+        con.execute("UPDATE entregas_guardadas SET traida=1 WHERE tarea_id=?", (tarea_id,))
+    return {"ok": True}

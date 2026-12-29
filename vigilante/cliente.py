@@ -56,6 +56,42 @@ class Cliente:
             raise ErrorServidor("sin respuesta útil del servidor: {}".format(e))
 
 
+    # Los archivos viajan aparte: tardan más que un latido y no caben en memoria.
+
+    def subir(self, ruta, archivo, cabeceras, espera=60):
+        with open(str(archivo), "rb") as f:
+            pet = urllib.request.Request(self.url + ruta, data=f, method="PUT", headers=dict(cabeceras, **{
+                "Authorization": "Bearer " + self._token, "Content-Type": "application/gzip",
+                "Content-Length": str(os.fstat(f.fileno()).st_size)}))
+            self._archivo(pet, espera, lambda r: r.read(65536))
+
+    def bajar(self, ruta, destino, limite, cabeceras=None, espera=60):
+        """Las cabeceras de la respuesta, o None si el servidor dice que todavía no lo tiene."""
+        def guardar(r):
+            if r.status == 202:
+                return None
+            total = 0
+            with open(str(destino), "wb") as f:
+                for trozo in iter(lambda: r.read(1 << 20), b""):
+                    total += len(trozo)
+                    if total > limite:
+                        raise ErrorServidor("el archivo es demasiado grande")
+                    f.write(trozo)
+            return {k.lower(): v for k, v in r.headers.items()}
+        pet = urllib.request.Request(self.url + ruta, headers=dict(cabeceras or {}, Authorization="Bearer " + self._token))
+        return self._archivo(pet, espera, guardar)
+
+    def _archivo(self, pet, espera, f):
+        try:
+            with self._abre.open(pet, timeout=espera) as r:
+                return f(r)
+        except urllib.error.HTTPError as e:
+            e.close()
+            raise ErrorServidor("el servidor respondió {}".format(e.code), e.code)
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            raise ErrorServidor("se cortó el envío de archivos: {}".format(e))
+
+
 def guardar_json(ruta, dato):
     tmp = Path(str(ruta) + ".tmp")
     # un carácter suelto no codificable queda como \\udXXX, que en JSON es válido

@@ -7,7 +7,7 @@ import json
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import hallazgos, integraciones, memoria, negocio as n
+from . import hallazgos, integraciones, memoria, negocio as n, relevos
 from .db import ahora, ajuste, registrar
 from .seguridad import huella
 
@@ -298,7 +298,8 @@ def avanzar(con, cfg, carril=0):
             con.execute("UPDATE espacios SET estado='encendido', motivo='', pausa_hasta=NULL WHERE id=?", (e["id"],))
         elif e["estado"] == "encendido" and integraciones.espera(con, e["id"])[1]:
             pausar(con, e["id"], "Hay ramas sin juntar desde hace más de una hora. Revisa el integrador.")
-    if n.paro(con)["activo"] or n.activa_en(con, carril) or con.execute(f"SELECT 1 FROM corridas WHERE {n.EN_FILA}").fetchone() \
+    if n.paro(con)["activo"] or n.activa_en(con, carril) \
+            or not relevos.equipo() and con.execute(f"SELECT 1 FROM corridas WHERE {n.EN_FILA}").fetchone() \
             or n._corre_en(con, carril):
         return None
     # Primero el que lleva más tiempo sin ronda, para que uno no deje sin turno a los demás.

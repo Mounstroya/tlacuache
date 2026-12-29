@@ -97,10 +97,17 @@ CREATE TABLE IF NOT EXISTS integraciones(
   estado TEXT NOT NULL CHECK(estado IN ('pendiente','abierto','unido','cerrado','choque','pruebas','rechazado','sin_cambios')),
   url TEXT, detalle TEXT NOT NULL DEFAULT '', creada INTEGER NOT NULL, actualizada INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS integraciones_espacio ON integraciones(espacio_id, estado);
+CREATE TABLE IF NOT EXISTS equipos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, creado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS entregas_guardadas(
+  tarea_id INTEGER PRIMARY KEY, equipo INTEGER NOT NULL, sha256 TEXT NOT NULL, tam INTEGER NOT NULL, creada INTEGER NOT NULL,
+  traida INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS repos_guardados(
+  nombre TEXT PRIMARY KEY, commit_ TEXT NOT NULL, sha256 TEXT NOT NULL, tam INTEGER NOT NULL, creado INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS intentos(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, creado INTEGER NOT NULL);
 """
 
-COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos", "coordina"),
+COLUMNAS = {"tareas": ("despues_de", "memoria", "commit_base", "hallazgos", "coordina", "equipo INTEGER NOT NULL DEFAULT 0"),
             "corridas": ("sirvio", "comentario", "espacio_id INTEGER", "carril INTEGER NOT NULL DEFAULT 0"), "notas": ("para",),
             "hallazgos": ("neutra INTEGER NOT NULL DEFAULT 0",)}  # sin tipo es TEXT
 LIMITES_INICIALES = {"reserva_semanal": 30, "tope_cinco_horas": 80, "max_turnos": 60,

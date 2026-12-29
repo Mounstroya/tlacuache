@@ -60,6 +60,14 @@ def commit_actual(cfg, repo, casa):
                    str(casa), limite=10)
 
 
+def exigir_sin_claves(origen, env, copia):
+    nombres = _correr(_hooks_fuera() + ["ls-tree", "-r", "--name-only", "-z", "HEAD"], env, str(copia)).split("\0")
+    claves = [n for n in nombres if CLAVE.search(n) and n not in origen.get("permitir", [])]
+    if claves:
+        raise ErrorRepo("el repo guarda posibles claves: {}. Quítalas del repo o, si no lo son, agrégalas a "
+                        "«permitir» en la configuración".format(", ".join(claves[:10])))
+
+
 def clonar(cfg, repo, destino, rama, privada):
     """Clona solo el último commit, quita el remoto y crea la rama. Devuelve el commit base.
 
@@ -76,11 +84,7 @@ def clonar(cfg, repo, destino, rama, privada):
     try:
         _correr(orden + ["--", "file://" + quote(origen["ruta"]), str(destino)], env, str(casa))
         git = _hooks_fuera()
-        nombres = _correr(git + ["ls-tree", "-r", "--name-only", "-z", "HEAD"], env, str(destino)).split("\0")
-        claves = [n for n in nombres if CLAVE.search(n) and n not in origen.get("permitir", [])]
-        if claves:
-            raise ErrorRepo("el repo guarda posibles claves: {}. Quítalas del repo o, si no lo son, agrégalas a "
-                            "«permitir» en la configuración".format(", ".join(claves[:10])))
+        exigir_sin_claves(origen, env, destino)
         for r in _correr(git + ["remote"], env, str(destino)).split():
             _correr(git + ["remote", "remove", r], env, str(destino))
         _correr(git + ["checkout", "-q", "-b", rama], env, str(destino))

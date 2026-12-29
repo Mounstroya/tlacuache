@@ -29,6 +29,7 @@ import configuracion
 import limpieza
 import proceso
 import red
+import relevos
 import repos
 from cliente import Buzon, Cliente, ErrorServidor, Latido, guardar_json
 from configuracion import ErrorConfiguracion
@@ -176,6 +177,7 @@ class Vigilante:
             self.estado.update(json.loads(self.ruta_estado.read_text(encoding="utf-8")))
         self.buzon = Buzon(cliente, str(self.propio), self.registrar)
         self.latido = Latido(cliente, self.armar_latido, self.buzon, self.registrar, tiempos.latido)
+        self.relevos = relevos.Relevos(cfg, cliente, self.registrar, self.latido, self.salir, self.propio)
         self._ultimo_aviso = None
 
     # ---- utilidades ----
@@ -409,6 +411,9 @@ class Vigilante:
         return r
 
     def ejecutar(self, cruda, cid, repos_servidor):
+        repo = cruda.get("repo") if isinstance(cruda, dict) else None
+        if self.cfg["relevo"] and isinstance(repo, str) and relevos.NOMBRE.fullmatch(repo) and repo in repos_servidor:
+            self.cfg["repos"][repo] = {"ruta": str(self.relevos.origenes / (repo + ".git"))}
         try:
             t = validar_tarea(cruda, self.cfg, repos_servidor)
         except ErrorTarea as e:
@@ -440,6 +445,10 @@ class Vigilante:
                 fin[k] = fin[k].replace(t["token_agente"], "[TOKEN]")[:RESULTADO_MAX]
         self.estado["en_curso"] = None
         self.cerrar_ficha(tid, fin["tipo"])
+        if self.cfg["relevo"] and fin["tipo"] == "fin":     # antes de avisar: otra computadora puede pedirla enseguida
+            self.estado.setdefault("por_subir", []).append(tid)
+            self.guardar()
+            self.subir_entregas(3)
         self.evento(tid, **fin)
         with open(str(self.datos / "historial.jsonl"), "a", encoding="utf-8", errors="backslashreplace") as f:
             f.write(json.dumps(dict({k: fin.get(k) for k in ("tipo", "uso_antes", "uso_despues", "tokens", "turnos",
@@ -455,6 +464,22 @@ class Vigilante:
         self.situar(tarea_id=None, estado="libre", motivo=(fin.get("error") or "")[:1000] or None)
         self.buzon.enviar()
 
+    def subir_entregas(self, intentos=1):
+        """Lo que hizo este relevo y el panel todavía no tiene. Lo que el servidor rechaza no se vuelve a intentar."""
+        for tid in list(self.estado.get("por_subir") or []):
+            for n in range(intentos):
+                try:
+                    self.relevos.subir(tid)
+                    break
+                except (ErrorServidor, OSError) as e:
+                    self.registrar("No se pudo subir la entrega {}: {}".format(tid, e))
+                    if getattr(e, "codigo", None) in (404, 409, 413) or isinstance(e, FileNotFoundError):
+                        break
+                    if n + 1 == intentos or self.salir.wait(self.t.espera):
+                        return
+            self.estado["por_subir"].remove(tid)
+            self.guardar()
+
     def _carpeta(self, t, ficha, privada):
         """Devuelve (carpeta de trabajo, sesión que se puede retomar)."""
         trabajo, rama = self.datos / "trabajo" / t["id"], "agente/" + t["id"]
@@ -466,6 +491,8 @@ class Vigilante:
             os.rename(str(trabajo), "{}.anterior-{}".format(trabajo, time.time_ns()))
         ficha.update(sesion_id=None)     # sesión nueva; lo ya gastado en esta tarea sigue contando
         if t["repo"]:
+            if self.cfg["relevo"]:
+                self.relevos.traer_repo(t["repo"])
             ficha["base"] = repos.clonar(self.cfg, t["repo"], trabajo, rama, privada)
         else:
             trabajo.mkdir()
@@ -473,7 +500,10 @@ class Vigilante:
         return trabajo, None
 
     def ficha_de(self, tid):
-        """La ficha de una tarea, aunque la haya hecho otro carril."""
+        """La ficha de una tarea, aunque la haya hecho otro carril u otra computadora."""
+        f = self.relevos.ficha(tid)
+        if f:
+            return f
         if tid in self.estado["tareas"]:
             return self.estado["tareas"][tid]
         for ruta in [self.datos / "estado.json"] + sorted(self.datos.glob("carriles/*/estado.json")):
@@ -485,6 +515,16 @@ class Vigilante:
                 return f
         return None
 
+    def _traida(self, t, tid):
+        """La ficha de una entrega que hizo otra computadora, después de bajarla. None si no está."""
+        if not self.relevos.activo():
+            return None
+        try:
+            return self.relevos.traer(tid, relevos.ESPERA_PREVIA)
+        except (ErrorServidor, repos.ErrorRepo, OSError, KeyError, ValueError) as e:
+            self.registrar("Tarea {}: no llegó la entrega previa {}: {}".format(t["id"], tid, e))
+            return None
+
     def _previas(self, t, trabajo):
         """[(entrega, destino)] para montar en solo lectura.
 
@@ -492,6 +532,8 @@ class Vigilante:
         r, base = [], trabajo / "previas"
         for tid in t["previas"] + [x for x in t["previas_espacio"] if x not in t["previas"]]:
             f = self.ficha_de(tid)
+            if not (self.datos / "entregas" / tid).exists() and (not f or f.get("estado") != "terminada" or self.relevos.ficha(tid)):
+                f = self._traida(t, tid) or f       # pudo empezarla este equipo y terminarla otro
             if f and f.get("corrida") != t["corrida"] and tid in t["previas"]:
                 raise ErrorTarea("La entrega {} es de otra corrida".format(tid))
             if f and tid not in t["previas"] and f.get("espacio") != t["espacio"] or tid not in t["previas"] and t["espacio"] is None:
@@ -702,6 +744,8 @@ class Vigilante:
         """paso() y limpieza. Un error inesperado cuenta como falla de la corrida y no tumba el servicio."""
         try:
             self.limpiar()
+            if self.estado.get("por_subir") and not self.latido.impedimento():
+                self.subir_entregas()
             return self.paso()
         except Exception as e:
             m = "Error interno: {!r}".format(e)[:1000]
@@ -722,6 +766,8 @@ class Vigilante:
         self.latido.start()
         relector = threading.Thread(target=self._releer, daemon=True)
         relector.start()
+        if not self.cfg["relevo"] and not self.carril:
+            threading.Thread(target=self.relevos.correr, args=(self.t.latido,), daemon=True).start()
         self.registrar("Vigilante en marcha")
         while not self.salir.is_set():
             if not self.intento():

@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import espacios, hallazgos, historial_uso, memoria
+from . import espacios, hallazgos, historial_uso, memoria, relevos
 from .db import ahora, ajuste, guardar_ajuste, registrar
 from .seguridad import huella
 
@@ -81,7 +81,9 @@ def _texto(valor, nombre, maximo=MAX_TEXTO, obligatorio=True):
 # ---------------------------------------------------------------- vigilante y uso
 
 def vigilante(con):
-    return ajuste(con, "vigilante", {}) or {}
+    """El del equipo que pregunta (relevos.como); en el panel, el principal."""
+    eq = relevos.equipo()
+    return ajuste(con, f"vigilante:{eq}" if eq else "vigilante", {}) or {}
 
 
 def conectado(con, cfg):
@@ -137,7 +139,7 @@ def poner_a_fondo(con, horas):
 def carriles_vivos(con):
     """Los que laten. Cada carril lleva una corrida; el 0 es el de siempre y va el primero."""
     limite = ahora() - SIN_CARRIL
-    return ([0] if (vigilante(con).get("recibido") or 0) >= limite else []) + sorted(
+    return ([0] if ((ajuste(con, "vigilante") or {}).get("recibido") or 0) >= limite else []) + sorted(
         int(k) for k, v in (ajuste(con, "carriles") or {}).items() if v["recibido"] >= limite)
 
 
@@ -457,11 +459,11 @@ def _turno(con, cid):
     return None if ocupado else ahora()
 
 
-def _avanzar_fila(con, carril=0):
+def _avanzar_fila(con, cfg, carril=0):
     """Activa la aprobada más antigua cuando ya no corre nada. No aprueba: solo da el turno."""
     if paro(con)["activo"] or activa_en(con, carril) or _corre_en(con, carril):
         return
-    c = con.execute(f"SELECT id FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id LIMIT 1").fetchone()
+    c = next((c for c in con.execute(f"SELECT * FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id").fetchall() if relevos.puede(con, cfg, c)), None)
     if c:
         con.execute("UPDATE corridas SET activada=?, carril=? WHERE id=?", (ahora(), carril, c["id"]))
         registrar(con, "sistema", "corrida_en_turno", "", c["id"])
@@ -627,22 +629,23 @@ def _cancelar_sin_entregas(con, cid):
 # ---------------------------------------------------------------- API del vigilante
 
 def recibir_latido(con, cfg, datos):
-    anterior, carril = vigilante(con), datos.get("carril") or 0
+    eq, suyo = relevos.equipo(), datos.get("carril") or 0
+    anterior, carril = vigilante(con), eq * relevos.POR_EQUIPO + suyo
     uso = datos.get("uso")
     activa = activa_en(con, carril)
     estado_v, motivo_v = datos.get("estado"), (datos.get("motivo") or "")[:1000]
     if estado_v == "bloqueado" and activa and activa["id"] == datos.get("corrida_id") \
             and ahora() - activa["activada"] < GRACIA_BLOQUEO:
         estado_v, motivo_v = "libre", ""  # todavía no se entera de que la aprobaron otra vez
-    if carril:      # el uso, los topes y lo que acepta el equipo los dice el 0, que es el mismo equipo
+    if carril:
         guardar_ajuste(con, "carriles", {**{k: v for k, v in (ajuste(con, "carriles") or {}).items() if v["recibido"] > ahora() - 3600}, str(carril): {
             "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"), "tarea_id": datos.get("tarea_id")}})
-    else:
-        historial_uso.guardar(con, uso, datos.get("tarea_id") is not None or bool(con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone()))
-        guardar_ajuste(con, "vigilante", {
+    if not suyo:    # el uso, los topes y lo que acepta el equipo los dice su primer carril
+        eq or historial_uso.guardar(con, uso, datos.get("tarea_id") is not None or bool(con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone()))
+        guardar_ajuste(con, f"vigilante:{eq}" if eq else "vigilante", {
             "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"),
             "tarea_id": datos.get("tarea_id"), "topes": datos.get("topes") or anterior.get("topes") or {},
-            "acepta": datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
+            "acepta": relevos.lo_que_acepta(con, datos.get("acepta")) if eq else datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
     vivos = {*carriles_vivos(con), carril}
 
     # Tareas que el vigilante ya no tiene (por ejemplo, se reinició): se pausan para poder retomarlas.
@@ -651,12 +654,17 @@ def recibir_latido(con, cfg, datos):
         if t["carril"] == carril and t["id"] != datos.get("tarea_id") or t["carril"] not in vivos:
             _soltar(con, t, PERDIDA)
     if not activa_en(con, carril):      # la de un carril que ya no late la termina este
-        h = next((c for c in con.execute(f"SELECT id, carril FROM corridas WHERE {ACTIVA} ORDER BY id") if c["carril"] not in vivos), None)
-        if h and not _corre_en(con, h["carril"]):
+        h = next((c for c in con.execute(f"SELECT * FROM corridas WHERE {ACTIVA} ORDER BY id").fetchall()
+                  if c["carril"] not in vivos and not _corre_en(con, c["carril"]) and relevos.puede(con, cfg, c)), None)
+        if h:
             con.execute("UPDATE corridas SET carril=? WHERE id=?", (carril, h["id"]))
 
-    _avanzar_fila(con, carril)
-    aprobar_solas(con)
+    if datos.get("tarea_id") is None:
+        relevos.devolver_si_no_puede(con, cfg, carril)
+    _avanzar_fila(con, cfg, carril)
+    if not eq:
+        aprobar_solas(con)
+        relevos.limpiar(con, cfg)
     if estado_v == "bloqueado":
         espacios.al_bloquearse(con, datos.get("corrida_id"), motivo_v)
     if datos.get("tarea_id") is None:
@@ -668,7 +676,7 @@ def recibir_latido(con, cfg, datos):
         m = "El vigilante se bloqueó" + (f": {motivo_v}" if motivo_v else "")
         con.execute("UPDATE corridas SET estado='fallida', motivo=?, terminada=? WHERE id=?", (m, ahora(), activa["id"]))
         registrar(con, "vigilante", "corrida_fallida", m, activa["id"])
-        _pausar_fila(con, f"La corrida #{activa['id']} se bloqueó. Revísala y reanuda esta cuando quieras.")
+        eq or _pausar_fila(con, f"La corrida #{activa['id']} se bloqueó. Revísala y reanuda esta cuando quieras.")
         activa = None
     elif estado_v == "libre" and suya and datos.get("tarea_id") is None:
         # En espera (tope, lectura dudosa, horario): la corrida sigue activa y solo se explica por qué no avanza.
@@ -680,12 +688,14 @@ def recibir_latido(con, cfg, datos):
     if p["activo"]:
         parar, motivo = True, "STOP" + (f": {p['motivo']}" if p.get("motivo") else "")
     elif datos.get("tarea_id") is not None:
-        t = con.execute("SELECT c.estado, c.config, t.estado AS et FROM tareas t JOIN corridas c ON c.id=t.corrida_id "
+        t = con.execute("SELECT c.estado, c.config, c.carril, t.estado AS et FROM tareas t JOIN corridas c ON c.id=t.corrida_id "
                         "WHERE t.id=?", (datos["tarea_id"],)).fetchone()
         if not t:
             parar, motivo = True, "La tarea no existe en el servidor"
         elif t["estado"] not in VIVAS:
             parar, motivo = True, f"La corrida está {t['estado']}"
+        elif t["carril"] != carril:
+            parar, motivo = True, "La corrida pasó a otro equipo o carril mientras este no respondía"
         elif t["et"] != "corriendo":
             parar, motivo = True, f"La tarea está {t['et']}"
         elif not en_horario(cfg, j(t["config"]).get("horario")):
@@ -693,8 +703,10 @@ def recibir_latido(con, cfg, datos):
     mostrar = activa
     if not mostrar and datos.get("corrida_id") is not None:
         mostrar = con.execute("SELECT * FROM corridas WHERE id=?", (datos["corrida_id"],)).fetchone()
-    f = a_fondo(con)
-    extra = {"a_fondo": f["hasta"]} if f else {}
+        if mostrar and mostrar["estado"] in VIVAS and mostrar["carril"] != carril:
+            mostrar = None      # ya es de otro
+    f, mover = a_fondo(con), None if suyo else relevos.para_principal(con)
+    extra = {**({"a_fondo": f["hasta"]} if f else {}), **({"relevos": mover} if mover else {})}
     if not mostrar:
         return {"parar": parar, "motivo": motivo, "corrida": None, **extra}
     conf = j(mostrar["config"])
@@ -742,7 +754,7 @@ def siguiente_tarea(con, cfg, cid, commits=None):
     c = fila_corrida(con, cid)
     if c["estado"] not in VIVAS or c["activada"] is None or paro(con)["activo"]:
         return None
-    if _corre_en(con, c["carril"]):
+    if _corre_en(con, c["carril"]) or relevos.de_carril(c["carril"]) != relevos.equipo():
         return None
     conf = j(c["config"])
     espera = motivo_de_espera(con, cfg, cid, conf)
@@ -761,9 +773,9 @@ def siguiente_tarea(con, cfg, cid, commits=None):
     sabe = memoria.armar(con, t, c["perfil"], lambda m: f"{datetime.fromtimestamp(m, ZoneInfo(cfg.zona_horaria)):%Y-%m-%d}",
                          (commits or {}).get(t["repo"])) if conf["comunicacion"] and not c["espacio_id"] else ""  # un espacio tiene la suya
     con.execute("UPDATE tareas SET estado='corriendo', token_hash=?, token_caduca=?, iniciada=?, "
-                "entregas=entregas+1, error=NULL, uso_antes=NULL, previo=?, memoria=? WHERE id=?",
+                "entregas=entregas+1, error=NULL, uso_antes=NULL, previo=?, memoria=?, equipo=? WHERE id=?",
                 (huella(token), ts + minutos * 60 + 600, ts,
-                 _d({k: t[k] for k in ("tokens", "turnos", "minutos", "consumo_semanal")}), sabe or None, t["id"]))
+                 _d({k: t[k] for k in ("tokens", "turnos", "minutos", "consumo_semanal")}), sabe or None, relevos.equipo(), t["id"]))
     con.execute("UPDATE corridas SET estado='corriendo', iniciada=COALESCE(iniciada,?), motivo='' WHERE id=?", (ts, cid))
     registrar(con, "vigilante", "tarea_entregada", t["titulo"], cid, t["id"])
     return {**({"espacio": c["espacio_id"], "previas_espacio": [p["id"] for p in espacios.previas(con, t, c)]} if c["espacio_id"] else {}),
@@ -848,6 +860,8 @@ def _aplicar_evento(con, tid, e):
     rescatada = t["estado"] == "fallida" and t["error"] == PERDIDA and tipo == "fin"
     if t["estado"] in CERRADAS and not rescatada:
         return {"ok": True, "estado": t["estado"], "repetido": True}  # reintento de red: no cambia nada
+    if t["equipo"] != relevos.equipo():
+        raise ErrorNegocio("Esa tarea ya la tiene otro equipo.")
     if t["estado"] == "pendiente":
         raise ErrorNegocio("Esa tarea no se ha entregado al vigilante.")
     if t["estado"] == "pausada" and tipo in ("inicio", "avance"):
@@ -1159,8 +1173,9 @@ def resumen(con, cfg):
             {**{k: t[k] for k in ("id", "agente", "titulo", "estado", "error")}, "espera_a": espera[t["id"]]}
             for t in tareas]}
         if actual else None,
-        "tambien": [{"corrida_id": c["id"], "objetivo": c["objetivo"], "espacio_id": c["espacio_id"], "agente": c["agente"], "titulo": c["titulo"]} for c in con.execute(
-            f"SELECT c.id, c.objetivo, c.espacio_id, t.agente, t.titulo FROM corridas c LEFT JOIN tareas t ON t.corrida_id=c.id AND t.estado='corriendo' "
+        "tambien": [{"corrida_id": c["id"], "objetivo": c["objetivo"], "espacio_id": c["espacio_id"], "agente": c["agente"], "titulo": c["titulo"],
+                     "equipo": relevos.nombre(con, relevos.de_carril(c["carril"])) if relevos.de_carril(c["carril"]) else None} for c in con.execute(
+            f"SELECT c.id, c.objetivo, c.espacio_id, c.carril, t.agente, t.titulo FROM corridas c LEFT JOIN tareas t ON t.corrida_id=c.id AND t.estado='corriendo' "
             f"WHERE c.{ACTIVA.replace('activada', 'c.activada')} AND c.id<>? ORDER BY c.id", (actual["id"] if actual else 0,))],
         "carriles": len(carriles_vivos(con)), "a_fondo": a_fondo(con), "a_fondo_permitido": bool(topes.get("a_fondo")),
         "margen_arranque": MARGEN_ARRANQUE,
