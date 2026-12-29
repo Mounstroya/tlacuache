@@ -638,5 +638,29 @@ class TareasAisladas(Tareas):
         self.assertEqual(self.llamada()["env"]["HOME"], proceso.CASA_AISLADA)
 
 
+class RelecturaDelUso(unittest.TestCase):
+    """Una consulta fallida a los 3 minutos se repite antes de los 5, cuando la lectura buena caduca."""
+
+    def intentos(self, edad, hace):
+        import threading, time, types
+        from unittest import mock
+        import vigilante as modulo
+        salir, leidas = threading.Event(), []
+        medidor = types.SimpleNamespace(edad=lambda: edad, ultimo_intento=time.time() - hace, leer=lambda: leidas.append(1))
+        falso = types.SimpleNamespace(salir=salir, medidor=medidor, topes=lambda: {"lectura_max_segundos": 300})
+        with mock.patch.object(salir, "wait", lambda s: salir.set()):
+            modulo.Vigilante._releer(falso)
+        return len(leidas)
+
+    def test_reintenta_antes_de_caducar(self):
+        self.assertEqual(self.intentos(edad=215, hace=35), 1)
+
+    def test_no_insiste_sin_pausa(self):
+        self.assertEqual(self.intentos(edad=215, hace=10), 0)
+
+    def test_lectura_fresca_no_consulta(self):
+        self.assertEqual(self.intentos(edad=100, hace=100), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -735,8 +735,8 @@ class Vigilante:
                 maximo = self.topes()["lectura_max_segundos"]
             except ErrorConfiguracion:
                 maximo = 300
-            espera = maximo * 0.6 if self.medidor.edad() < maximo else 30
-            if abs(time.time() - self.medidor.ultimo_intento) >= espera:
+            # Si una consulta falla o repite un dato viejo, se reintenta antes de que caduque la lectura buena
+            if self.medidor.edad() >= maximo * 0.6 and abs(time.time() - self.medidor.ultimo_intento) >= 30:
                 self.medidor.leer()
             self.salir.wait(1)
 
