@@ -15,7 +15,7 @@ import proceso
 
 MESES = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 FECHA = r"resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)"
-RE_SESION = re.compile(r"Current session: (\d{1,3})% used · (?:(\d)h(?: (\d{1,2})m)?|(\d{1,2})m) of 5h · " + FECHA)
+RE_SESION = re.compile(r"Current session: (\d{1,3})% used · (?:(?:(\d)h(?: (\d{1,2})m)?|(\d{1,2})m) of 5h · )?" + FECHA)   # recién abierta la ventana no dice cuánto lleva
 RE_SEMANA = re.compile(r"Current week \(all models\): (\d{1,3})% used · day ([1-7]) of 7 · " + FECHA)
 LINEA_PLAN = "You are currently using your subscription to power your Claude Code usage"
 DISCREPANCIA_MAX = 3.0

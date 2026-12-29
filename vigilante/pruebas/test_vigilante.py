@@ -42,6 +42,14 @@ def evento(cinco=0.04, semana=0.16, r5=1798363800, r7=1798581600, **k):
 
 
 class Lectura(unittest.TestCase):
+    def test_ventana_recien_abierta(self):
+        """Al empezar una ventana, /usage no dice cuánto lleva; el porcentaje y el reinicio siguen siendo obligatorios."""
+        d = uso.analizar_usage(salida(TEXTO.replace("3h 24m of 5h · ", "")), AHORA)
+        self.assertEqual(d, uso.analizar_usage(salida(), AHORA))
+        for malo in ("4% used · 3h 24m of 5h", "4% used", "4% used ·  · resets Dec 27, 9:30am (UTC)", "resets Dec 27, 9:30am (UTC)"):
+            with self.assertRaises(uso.LecturaInvalida):
+                uso.analizar_usage(salida(TEXTO.replace("4% used · 3h 24m of 5h · resets Dec 27, 9:30am (UTC)", malo, 1)), AHORA)
+
     def test_formato_real(self):
         r = uso.analizar_usage(salida(), AHORA)
         self.assertEqual(r["cinco_horas"], {"usado": 4.0, "reinicia": 1798363800})
