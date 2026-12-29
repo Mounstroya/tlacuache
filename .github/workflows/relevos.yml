@@ -33,8 +33,14 @@ jobs:
           sudo systemctl restart agentes-vigilante
       - run: python pruebas_integracion/relevo_instalado.py conectado "$RUNNER_TEMP/p"
       - run: python pruebas_integracion/relevo_instalado.py corrida "$RUNNER_TEMP/p"
-      - name: Con el DNS de una red local, el servicio llega a internet y a nada más de esa red
-        run: systemctl show agentes-vigilante -p IPAddressAllow -p IPAddressDeny
+      - name: Dos equipos con un repo, y uno que se apaga a media tarea
+        run: |
+          cd pruebas_integracion
+          python escenarios.py compilar
+          python escenarios.py 15
+          python escenarios.py 16
+      - name: Pruebas del vigilante
+        run: cd vigilante && python -m unittest pruebas.test_relevos pruebas.test_vigilante pruebas.test_espacios pruebas.test_ataques
       - if: always()
         run: sudo journalctl -u agentes-vigilante -n 80 --no-pager; cat "$RUNNER_TEMP/p/panel.log" | tail -30
 
