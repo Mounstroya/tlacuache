@@ -62,7 +62,7 @@ done
 
 # 5. Copia fija de claude: el agente no la puede cambiar y no se actualiza sola.
 if [ -n "$CLAUDE" ]; then
-  hacer install -o root -g root -m 0755 "$(readlink -f "$CLAUDE")" "$PROGRAMA/bin/claude"
+  [ "$CLAUDE" -ef "$PROGRAMA/bin/claude" ] || hacer install -o root -g root -m 0755 "$(readlink -f "$CLAUDE")" "$PROGRAMA/bin/claude"
 elif [ ! -x "$PROGRAMA/bin/claude" ]; then
   echo "Aviso: falta $PROGRAMA/bin/claude; repite con --claude RUTA."
 fi
