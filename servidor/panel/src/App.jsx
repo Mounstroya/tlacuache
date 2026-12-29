@@ -50,13 +50,13 @@ function Entrar({ onEntrar }) {
   )
 }
 
-const SECCIONES = [['inicio', 'Inicio', ''], ['espacios', 'Espacios', 'espacios'], ['bandeja', 'Bandeja', 'bandeja'], ['uso', 'Uso', 'uso'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
-const TITULOS = { nueva: 'Nueva corrida', corrida: 'Corrida', ...Object.fromEntries(SECCIONES) }
+const secciones = () => [['inicio', 'Inicio', ''], ['espacios', 'Espacios', 'espacios'], ['bandeja', 'Bandeja', 'bandeja'], ['uso', 'Uso', 'uso'], ['historial', 'Historial', 'historial'], ['ajustes', 'Ajustes', 'ajustes']]
+const titulos = () => ({ nueva: 'Nueva corrida', corrida: 'Corrida', ...Object.fromEntries(secciones()) })
 
 /** Los mismos enlaces a un lado en computadora y abajo en celular; el CSS muestra solo uno. */
 const Enlaces = ({ clase, pestana, cuentas }) => (
   <nav className={clase} aria-label="Secciones">
-    {SECCIONES.map(([id, nombre, destino]) => (
+    {secciones().map(([id, nombre, destino]) => (
       <a key={id} href={`#/${destino}`} aria-current={pestana === id || (id === 'historial' && pestana === 'corrida') || (id === 'inicio' && pestana === 'nueva') ? 'page' : undefined}>
         <Icono n={id} t={21} /><span>{nombre}</span>
         {cuentas[id] > 0 && <span className="cuenta"><span aria-hidden="true">{cuentas[id] > 99 ? '99+' : cuentas[id]}</span><span className="oculto">{cuentas[id]} {id === 'inicio' ? 'por decidir' : 'nuevas'}</span></span>}
@@ -95,10 +95,10 @@ function Panel({ onSalir }) {
     cargar()
     // Nombres de los agentes. Mientras llegan, o si fallan, se arman con su identificador.
     api('GET', '/catalogo').then((c) => { ponerNombres(c.agentes); setR((x) => x && { ...x }) }).catch(() => {})
-    const t = setInterval(() => { if (!document.hidden) cargar() }, 5000)
+    const reloj = setInterval(() => { if (!document.hidden) cargar() }, 5000)
     const ver = () => { if (!document.hidden) cargar() }
     document.addEventListener('visibilitychange', ver)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', ver) }
+    return () => { clearInterval(reloj); document.removeEventListener('visibilitychange', ver) }
   }, [cargar])
 
   const parado = r?.paro.activo
@@ -121,7 +121,7 @@ function Panel({ onSalir }) {
       </aside>
       <header className="barra-alta">
         <a className="marca" href="#/" aria-label="Tlacuache, ir a Inicio"><span className="sello"><span className="cabeza" aria-hidden="true" /></span><span>Tlacuache</span></a>
-        <p className="miga">{TITULOS[pestana]}{pestana === 'corrida' && ruta[1] && ` #${ruta[1]}`}</p>
+        <p className="miga">{titulos()[pestana]}{pestana === 'corrida' && ruta[1] && ` #${ruta[1]}`}</p>
         {automatico && <a className="automatico" href="#/ajustes/modo" title="Lo que se propone empieza solo"><Icono n="automatico" t={16} />Automático<span className="mas-ancho"> encendido</span></a>}
         {v && <span className={`etiqueta vigilante ${v.conectado ? 'verde' : 'roja'}`}><i className="luz" />Vigilante {v.conectado ? 'conectado' : 'desconectado'}</span>}
         <BotonTema />

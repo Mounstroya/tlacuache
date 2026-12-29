@@ -9,29 +9,29 @@ import { Aviso, Bloque, Cabeza, Cara, Cargando, Confirmar, Dato, Error_, Vacio, 
 const enMarcha = (e, r) => r?.corrida?.espacio_id === e.id ? r.corrida.tareas : []
 /** Encendido no siempre es trabajando: puede esperar turno, el reinicio del uso o el descanso entre rondas. */
 export function EstadoEspacio({ e, r }) {
-  const trabaja = enMarcha(e, r).some((t) => t.estado === 'corriendo') || r?.tambien?.some((t) => t.espacio_id === e.id && t.agente)
+  const trabaja = enMarcha(e, r).some((tarea) => tarea.estado === 'corriendo') || r?.tambien?.some((tarea) => tarea.espacio_id === e.id && tarea.agente)
   const [texto, clase] = e.estado === 'apagado' ? ['Apagado', ''] : e.estado === 'pausa' ? ['En pausa', 'ambar'] : trabaja ? ['Trabajando', 'verde'] : ['Encendido, en espera', 'azul']
   return <span className={`etiqueta ${clase}`}>{clase && <i className="luz" />}{texto}</span>
 }
-const PAPELES = { coordina: 'Coordina', trabaja: 'Trabaja', critica: 'Critica al final' }
-const INTEGRAR = [['no', 'Nada: la rama se queda en este equipo'], ['pr', 'Abrir un PR y yo lo uno en GitHub'], ['unir', 'Abrir el PR y unirlo si pasan las pruebas']]
+const papeles = () => ({ coordina: 'Coordina', trabaja: 'Trabaja', critica: 'Critica al final' })
+const modosDeIntegrar = () => [['no', 'Nada: la rama se queda en este equipo'], ['pr', 'Abrir un PR y yo lo uno en GitHub'], ['unir', 'Abrir el PR y unirlo si pasan las pruebas']]
 const TONO_RAMA = { unido: 'verde', abierto: 'azul', pendiente: 'ambar', choque: 'roja', pruebas: 'roja', rechazado: 'roja' }
-const LIMITES = [
+const camposDeLimites = () => [
   ['rondas_dia', 'Rondas por día', 1, 48], ['tareas_dia', 'Tareas por día', 3, 200], ['max_encargos', 'Encargos por ronda', 1, 10],
   ['pausa_minutos', 'Minutos de descanso entre rondas', 5, 1440], ['reserva_semanal', 'Reserva semanal para ti (%)', 0, 95], ['tope_cinco_horas', 'Tope de la ventana de 5 horas (%)', 1, 100],
   ['max_turnos', 'Turnos por tarea', 1, 500], ['max_minutos', 'Minutos por tarea', 1, 480]]
-const PARTES = [['conversacion', 'Conversación'], ['tablero', 'Tablero'], ['entregado', 'Entregado'], ['ramas', 'Ramas'], ['equipo', 'Equipo'], ['ajustes', 'Ajustes']]
+const partesDelEspacio = () => [['conversacion', 'Conversación'], ['tablero', 'Tablero'], ['entregado', 'Entregado'], ['ramas', 'Ramas'], ['equipo', 'Equipo'], ['ajustes', 'Ajustes']]
 
 export default function Espacios({ ruta, parte, r, recargar }) {
   if (ruta === 'nuevo') return <><Cabeza volver={['#/espacios', 'Espacios']} sobre="Equipo nuevo" titulo="Crear un espacio" /><div className="tarjeta formulario"><Formulario /></div></>
-  return ruta ? <Espacio key={ruta} id={ruta} parte={PARTES.some(([p]) => p === parte) ? parte : 'conversacion'} r={r} recargar={recargar} /> : <Lista r={r} />
+  return ruta ? <Espacio key={ruta} id={ruta} parte={partesDelEspacio().some(([p]) => p === parte) ? parte : 'conversacion'} r={r} recargar={recargar} /> : <Lista r={r} />
 }
 
 function Lista({ r }) {
   const [d, setD] = useState(null)
   const { error, correr } = useAccion()
   const traer = () => correr(async () => setD(await api('GET', '/espacios')))
-  useEffect(() => { traer(); const t = setInterval(() => { if (!document.hidden) traer() }, 10000); return () => clearInterval(t) }, [])
+  useEffect(() => { traer(); const reloj = setInterval(() => { if (!document.hidden) traer() }, 10000); return () => clearInterval(reloj) }, [])
   return (
     <>
       <Cabeza sobre="Equipos que siguen solos" titulo="Espacios" accion={d?.espacios.length > 0 && <a className="boton" href="#/espacios/nuevo"><Icono n="mas" t={18} />Crear otro</a>}>
@@ -72,7 +72,7 @@ function Espacio({ id, parte, r, recargar }) {
       setE(a); setChat(b); setTarjetas(c); setFallo('')
     } catch (x) { setFallo(x.message) }
   }, [id])
-  useEffect(() => { traer(); const t = setInterval(() => { if (!document.hidden) traer() }, 5000); return () => clearInterval(t) }, [traer])
+  useEffect(() => { traer(); const reloj = setInterval(() => { if (!document.hidden) traer() }, 5000); return () => clearInterval(reloj) }, [traer])
   const pestanas = useRef(null)
   useEffect(() => {
     if (parte === 'ajustes') setAbierto(true)
@@ -87,9 +87,9 @@ function Espacio({ id, parte, r, recargar }) {
   const tablero = e.tablero ? <><p className="texto tablon">{e.tablero}</p><p className="tenue">Lo escribió quien coordina, {fecha(e.tablero_en)}.</p></>
     : <p className="tenue">Quien coordina lo llena en la primera ronda: qué se decidió, qué se probó y qué sigue.</p>
   const equipo = (breve) => <ul className="renglones">{e.agentes.map((a) => {
-    const suya = tareas.find((t) => t.agente === a.id && t.estado === 'corriendo') || tareas.find((t) => t.agente === a.id && ['pendiente', 'pausada'].includes(t.estado))
+    const suya = tareas.find((tarea) => tarea.agente === a.id && tarea.estado === 'corriendo') || tareas.find((tarea) => tarea.agente === a.id && ['pendiente', 'pausada'].includes(tarea.estado))
     return <li key={a.id} className="renglon"><Cara id={a.id} /><div className="cuerpo">
-      <strong>{a.nombre}</strong> <span className="tenue">{PAPELES[a.papel]}{a.navega && ' · consulta internet'}{!a.activo && ' · apagado'}</span>
+      <strong>{a.nombre}</strong> <span className="tenue">{papeles()[a.papel]}{a.navega && ' · consulta internet'}{!a.activo && ' · apagado'}</span>
       {suya && <p className={suya.estado === 'corriendo' ? 'ahora' : 'tenue'}>{suya.estado === 'corriendo' ? 'Ahora: ' : 'Le toca: '}{suya.titulo}</p>}
       {!breve && <p className="tenue">{a.descripcion}</p>}</div></li>
   })}</ul>
@@ -116,7 +116,7 @@ function Espacio({ id, parte, r, recargar }) {
           <Dato nombre="Equipo" valor={plural(e.agentes.length, 'agente', 'agentes')}>coordina {nombreAgente(e.coordinador)}</Dato>
         </dl>
       </section>
-      <nav className="pestanas" ref={pestanas} aria-label="Partes del espacio">{PARTES.filter(([p]) => p !== 'ramas' || e.integrar !== 'no' || e.integraciones.length > 0).map(([p, nombre]) =>
+      <nav className="pestanas" ref={pestanas} aria-label="Partes del espacio">{partesDelEspacio().filter(([p]) => p !== 'ramas' || e.integrar !== 'no' || e.integraciones.length > 0).map(([p, nombre]) =>
         <a key={p} href={`#/espacios/${e.id}/${p}`} aria-current={parte === p ? 'true' : undefined}>{nombre}{p === 'entregado' && tarjetas.length > 0 && <span className="cuenta">{tarjetas.length}</span>}</a>)}</nav>
       <div className="con-lado">
         <div>
@@ -217,7 +217,7 @@ function Formulario({ e, onListo, onDeshacer }) {
     envio.correr(async () => {
       const { nombre, objetivo, contexto, coordinador, equipo, critico, repo } = f
       const d = await api('POST', e ? `/espacios/${e.id}` : '/espacios', { nombre, objetivo, contexto, coordinador, equipo, critico: critico || null, repo: repo || null, integrar: repo ? f.integrar : 'no',
-        limites: Object.fromEntries(LIMITES.map(([k]) => [k, Number(f.limites[k])])) })
+        limites: Object.fromEntries(camposDeLimites().map(([k]) => [k, Number(f.limites[k])])) })
       if (onListo) await onListo(); else ir(`espacios/${d.id}`)
     })
   }
@@ -238,10 +238,10 @@ function Formulario({ e, onListo, onDeshacer }) {
       <label>Repo (opcional)<span className="tenue">Quien consulta internet no lo recibe.</span>
         <select value={f.repo} onChange={poner('repo')}><option value="">Ninguno</option>{cat.repos.map((x) => <option key={x.nombre}>{x.nombre}</option>)}</select></label>
       {f.repo && <label>Qué pasa con cada cambio terminado<span className="tenue">Lo hace el integrador, un programa aparte que se instala una vez. Los agentes nunca ven la clave de GitHub.</span>
-        <select value={f.integrar} onChange={poner('integrar')}>{INTEGRAR.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
+        <select value={f.integrar} onChange={poner('integrar')}>{modosDeIntegrar().map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
       <details><summary>Límites</summary>
         <p className="tenue">Los cuatro últimos nunca pasan de los generales, que están en Ajustes.{e && ` Hoy se aplican: reserva de ${e.topes.reserva_semanal}%, ventana de 5 horas hasta ${e.topes.tope_cinco_horas}%, ${e.topes.max_turnos} turnos y ${e.topes.max_minutos} minutos.`}</p>
-        {LIMITES.map(([k, n, min, max]) => <label key={k} className="fila limite"><span>{n}</span>
+        {camposDeLimites().map(([k, n, min, max]) => <label key={k} className="fila limite"><span>{n}</span>
           <input type="number" required min={min} max={max} value={f.limites[k]} onChange={(x) => setF({ ...f, limites: { ...f.limites, [k]: x.target.value } })} /></label>)}</details>
       <Error_ texto={envio.error} />
       <div className="fila suelta botones"><button className="principal" disabled={envio.ocupado || !f.equipo.length || !f.coordinador}>{envio.ocupado ? 'Guardando…' : e ? 'Guardar' : 'Crear apagado'}</button>

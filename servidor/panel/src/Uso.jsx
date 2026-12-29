@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
+import { formato } from './fechas.js'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Vacio, colorAgente, duracion, fecha, leerZona, numero, plural, useAccion } from './util.jsx'
 
-const enZona = (s, o) => new Intl.DateTimeFormat('es-MX', { timeZone: leerZona(), hourCycle: 'h23', ...o }).format(s * 1000)
+const enZona = (s, o) => formato({ timeZone: leerZona(), hourCycle: 'h23', ...o }).format(s * 1000)
 const hora = (s) => enZona(s, { hour: '2-digit', minute: '2-digit' })
-const deDia = (iso, o) => new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T12:00:00Z`))
+const deDia = (iso, o) => formato({ timeZone: 'UTC', ...o }).format(new Date(`${iso}T12:00:00Z`))
 const pct = (n) => `${numero(n)}\u00a0%`
 
 /** Ancho del contenedor. La referencia es una función porque la gráfica puede aparecer después, al llegar los datos. */
@@ -29,7 +30,7 @@ function Linea({ v, marcas, momento, etiqueta }) {
   const [ref, ancho] = useAncho()
   const [i, setI] = useState(null)
   const alto = 210, izq = 40, der = 14, arr = 14, aba = 26
-  const x = (t) => izq + (t - v.inicia) / (v.reinicia - v.inicia) * (ancho - izq - der)
+  const x = (segundo) => izq + (segundo - v.inicia) / (v.reinicia - v.inicia) * (ancho - izq - der)
   const y = (n) => arr + (1 - Math.min(100, n) / 100) * (alto - arr - aba)
   const p = v.puntos
   const ultimo = p.at(-1)
@@ -46,8 +47,8 @@ function Linea({ v, marcas, momento, etiqueta }) {
       {ancho > 0 && <svg width={ancho} height={alto} role="img" aria-label={etiqueta}>
         {[0, 25, 50, 75, 100].map((n) => <g key={n}><line className="reja" x1={izq} x2={ancho - der} y1={y(n)} y2={y(n)} />
           <text x={izq - 8} y={y(n) + 4} textAnchor="end">{n}%</text></g>)}
-        {marcas.map((m) => <g key={m.t}>{m.raya && <line className="reja" x1={x(m.t)} x2={x(m.t)} y1={y(100)} y2={y(0)} />}
-          {m.texto && <text x={x(m.en ?? m.t)} y={alto - 8} textAnchor="middle">{m.texto}</text>}</g>)}
+        {marcas.map((m) => <g key={m.desde}>{m.raya && <line className="reja" x1={x(m.desde)} x2={x(m.desde)} y1={y(100)} y2={y(0)} />}
+          {m.texto && <text x={x(m.en ?? m.desde)} y={alto - 8} textAnchor="middle">{m.texto}</text>}</g>)}
         <line className="limite-raya" x1={izq} x2={ancho - der} y1={y(v.tope)} y2={y(v.tope)} />
         <text className="fuerte" x={izq + 6} y={y(v.tope) - 6}>Los agentes paran en {pct(v.tope)}</text>
         {fin && <><line className="pronostico" x1={x(ultimo[0])} y1={y(ultimo[1])} x2={x(fin[0])} y2={y(fin[1])} />
@@ -77,14 +78,14 @@ const Tabla = ({ titulo, cabezas, filas }) => (
 /** Medianoches de la ventana, con el nombre del día a la mitad de cada uno. */
 function dias(inicia, reinicia) {
   const cortes = []
-  for (let t = Math.ceil(inicia / 1800) * 1800; t < reinicia; t += 1800) if (hora(t) === '00:00') cortes.push(t)
+  for (let corte = Math.ceil(inicia / 1800) * 1800; corte < reinicia; corte += 1800) if (hora(corte) === '00:00') cortes.push(corte)
   const bordes = [inicia, ...cortes, reinicia]
-  return bordes.slice(0, -1).map((t, i) => ({ t, raya: i > 0, en: (t + bordes[i + 1]) / 2,
-    texto: bordes[i + 1] - t > 43200 ? enZona(t + 60, { weekday: 'short' }) : '' }))
+  return bordes.slice(0, -1).map((desde, i) => ({ desde, raya: i > 0, en: (desde + bordes[i + 1]) / 2,
+    texto: bordes[i + 1] - desde > 43200 ? enZona(desde + 60, { weekday: 'short' }) : '' }))
 }
 function horas(inicia, reinicia) {
   const r = []
-  for (let t = Math.ceil(inicia / 3600) * 3600; t <= reinicia; t += 3600) if (t - inicia > 600 && reinicia - t > 600) r.push({ t, texto: hora(t) })
+  for (let desde = Math.ceil(inicia / 3600) * 3600; desde <= reinicia; desde += 3600) if (desde - inicia > 600 && reinicia - desde > 600) r.push({ desde, texto: hora(desde) })
   return r
 }
 const resumidos = (p) => p.filter((_, i) => i % Math.ceil(p.length / 24) === 0 || i === p.length - 1)
@@ -123,7 +124,7 @@ function Cinco({ s, ahora }) {
   )
 }
 
-const SERIES = [['tu', 'Tú'], ['agentes', 'Con agentes trabajando'], ['sin_dato', 'Sin lecturas: no se sabe']]
+const series = () => [['tu', 'Tú'], ['agentes', 'Con agentes trabajando'], ['sin_dato', 'Sin lecturas: no se sabe']]
 
 function PorDia({ lista, desde }) {
   const [ref, ancho] = useAncho()
@@ -137,7 +138,7 @@ function PorDia({ lista, desde }) {
   const tope = Math.ceil(mayor / paso) * paso
   const banda = (ancho - izq) / lista.length, grueso = Math.min(24, banda - 6)
   const y = (n) => arr + (1 - n / tope) * (alto - arr - aba)
-  const usadas = SERIES.filter(([k]) => lista.some((d) => d[k] > 0))
+  const usadas = series().filter(([k]) => lista.some((d) => d[k] > 0))
   const sel = i !== null && lista[i]
   return (
     <>
@@ -148,7 +149,7 @@ function PorDia({ lista, desde }) {
             <line className="reja" x1={izq} x2={ancho} y1={y(n)} y2={y(n)} /><text x={izq - 8} y={y(n) + 4} textAnchor="end">{n}</text></g>)}
           {lista.map((d, k) => {
             const x = izq + banda * k + (banda - grueso) / 2
-            const partes = SERIES.map(([s]) => [s, d[s]]).filter(([, n]) => n > 0)
+            const partes = series().map(([s]) => [s, d[s]]).filter(([, n]) => n > 0)
             let base = 0
             return (
               <g key={d.dia} onPointerEnter={() => setI(k)} onPointerDown={() => setI(k)}>
@@ -194,8 +195,8 @@ export default function Uso() {
   const traer = () => correr(async () => setG(await api('GET', '/graficas')))
   useEffect(() => {
     traer()
-    const t = setInterval(() => { if (!document.hidden) traer() }, 60000)
-    return () => clearInterval(t)
+    const reloj = setInterval(() => { if (!document.hidden) traer() }, 60000)
+    return () => clearInterval(reloj)
   }, [])
   return (
     <>

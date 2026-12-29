@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import Icono from './Iconos.jsx'
 
-const NOMBRES = { '': 'como el sistema', claro: 'claro', oscuro: 'oscuro' }
+const nombresDeTema = () => ({ '': 'como el sistema', claro: 'claro', oscuro: 'oscuro' })
 const SIGUIENTE = { '': 'claro', claro: 'oscuro', oscuro: '' }
 const sistema = matchMedia('(prefers-color-scheme: dark)')
 const oyentes = new Set()
 let tema = ''
 try { tema = localStorage.getItem('tema') || '' } catch { /* sin almacenamiento */ }
-if (!(tema in NOMBRES)) tema = ''
+if (!(tema in SIGUIENTE)) tema = ''
 
 function pintar() {
   if (tema) document.documentElement.dataset.tema = tema; else delete document.documentElement.dataset.tema
@@ -17,21 +17,21 @@ function pintar() {
 sistema.addEventListener('change', pintar)
 pintar()
 
-export function ponerTema(t) {
-  tema = t; pintar()
-  try { localStorage.setItem('tema', t) } catch { /* sin almacenamiento */ }
+export function ponerTema(nuevo) {
+  tema = nuevo; pintar()
+  try { localStorage.setItem('tema', nuevo) } catch { /* sin almacenamiento */ }
   oyentes.forEach((f) => f())
 }
 const useTema = () => useSyncExternalStore((f) => { oyentes.add(f); return () => oyentes.delete(f) }, () => tema)
 
 export function BotonTema() {
-  const t = useTema()
-  return <button className="cuadro" onClick={() => ponerTema(SIGUIENTE[t])} title={`Tema: ${NOMBRES[t]}`}
-    aria-label={`Tema: ${NOMBRES[t]}. Cambiar a ${NOMBRES[SIGUIENTE[t]]}`}><Icono n={t || 'sistema'} /></button>
+  const elegido = useTema(), nombres = nombresDeTema()
+  return <button className="cuadro" onClick={() => ponerTema(SIGUIENTE[elegido])} title={`Tema: ${nombres[elegido]}`}
+    aria-label={`Tema: ${nombres[elegido]}. Cambiar a ${nombres[SIGUIENTE[elegido]]}`}><Icono n={elegido || 'sistema'} /></button>
 }
 
 export function ElegirTema() {
-  const t = useTema()
-  return <label>Tema<select value={t} onChange={(e) => ponerTema(e.target.value)}>
+  const elegido = useTema()
+  return <label>Tema<select value={elegido} onChange={(e) => ponerTema(e.target.value)}>
     <option value="">Como el sistema</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option></select></label>
 }

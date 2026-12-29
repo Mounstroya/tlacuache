@@ -15,7 +15,7 @@ let evento = null   // Android y computadora: el navegador ofrece instalar la ap
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); evento = e; dispatchEvent(new Event('se-puede-instalar')) })
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
 
-const bytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+const bytes = (llave) => Uint8Array.from(atob(llave.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 const nombre = () => {
   const a = navigator.userAgent
   const equipo = /iPhone|iPad/.exec(a)?.[0] || (/Android/.test(a) ? 'Android' : /Windows/.test(a) ? 'Windows' : /Mac/.test(a) ? 'Mac' : 'Linux')

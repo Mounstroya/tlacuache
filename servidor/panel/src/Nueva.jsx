@@ -16,7 +16,7 @@ export function ajustar(partes) {
   return r
 }
 
-const PASOS = ['¿Qué quieres lograr?', '¿Quién trabaja?', 'Límites y horario']
+const pasos = () => ['¿Qué quieres lograr?', '¿Quién trabaja?', 'Límites y horario']
 
 export default function Nueva({ recargar, automatico }) {
   const [cat, setCat] = useState(null)
@@ -84,8 +84,8 @@ export default function Nueva({ recargar, automatico }) {
             })}>Repetir</button>
           </li>))}</ul></details>}
       <form className="tarjeta formulario" onSubmit={enviar}>
-        <div className="pasos" aria-hidden="true">{PASOS.map((p, i) => <i key={p} className={i <= paso ? 'hecho' : ''} />)}</div>
-        <div className="cabeza-tarjeta"><h2 tabIndex="-1" ref={titulo}>{PASOS[paso]}</h2><span className="tenue">Paso {paso + 1} de 3</span></div>
+        <div className="pasos" aria-hidden="true">{pasos().map((p, i) => <i key={p} className={i <= paso ? 'hecho' : ''} />)}</div>
+        <div className="cabeza-tarjeta"><h2 tabIndex="-1" ref={titulo}>{pasos()[paso]}</h2><span className="tenue">Paso {paso + 1} de 3</span></div>
 
         {paso === 0 && <>
           <label>Objetivo

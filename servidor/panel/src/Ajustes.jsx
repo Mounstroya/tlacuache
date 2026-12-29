@@ -5,23 +5,23 @@ import Computadoras from './Computadoras.jsx'
 import { ElegirTema } from './Tema.jsx'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Confirmar, Error_, Interruptor, avisar, useAccion } from './util.jsx'
 
-const NOMBRES = {
+const nombresDeLimites = () => ({
   reserva_semanal: 'Reserva semanal (%)', tope_cinco_horas: 'Tope en 5 horas (%)', max_turnos: 'Turnos por tarea',
   max_minutos: 'Minutos por tarea', tope_notas: 'Notas por corrida',
-}
-const CAMPOS = {
-  ...NOMBRES, nombre: 'Nombre', descripcion: 'Descripción', instrucciones: 'Instrucciones', modelo: 'Modelo', herramientas: 'Herramientas',
+})
+const nombresDeCampos = () => ({
+  ...nombresDeLimites(), nombre: 'Nombre', descripcion: 'Descripción', instrucciones: 'Instrucciones', modelo: 'Modelo', herramientas: 'Herramientas',
   activo: 'Activo', modo: 'Modo', horario: 'Horario', agentes: 'Agentes', id: 'Identificador',
-}
+})
 const mostrar = (v) => v == null || v === '' ? 'nada' : v === true ? 'sí' : v === false ? 'no'
   : Array.isArray(v) ? v.map((x) => typeof x === 'object' ? `${x.agente} ${x.porcentaje}%` : x).join(', ')
     : typeof v === 'object' ? `${v.desde} a ${v.hasta}` : String(v)
 
 export const Diferencias = ({ cambios }) => (
-  <dl className="diferencias">{cambios.map((c) => <div key={c.campo}><dt>{CAMPOS[c.campo] || c.campo}</dt><dd><del>{mostrar(c.antes)}</del> <ins>{mostrar(c.despues)}</ins></dd></div>)}</dl>
+  <dl className="diferencias">{cambios.map((c) => <div key={c.campo}><dt>{nombresDeCampos()[c.campo] || c.campo}</dt><dd><del>{mostrar(c.antes)}</del> <ins>{mostrar(c.despues)}</ins></dd></div>)}</dl>
 )
 
-const PARTES = [['avisos', 'Avisos'], ['limites', 'Límites'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['computadoras', 'Computadoras'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
+const partesDeAjustes = () => [['avisos', 'Avisos'], ['limites', 'Límites'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['computadoras', 'Computadoras'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
 
 export default function Ajustes({ r, parte, recargar, onSalir }) {
   const [cat, setCat] = useState(null)
@@ -41,7 +41,7 @@ export default function Ajustes({ r, parte, recargar, onSalir }) {
     }
   }
 
-  const activa = PARTES.some(([p]) => p === parte) ? parte : 'avisos'
+  const activa = partesDeAjustes().some(([p]) => p === parte) ? parte : 'avisos'
   const nav = useRef(null)
   useEffect(() => { nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [activa, !cat])
   if (!cat) return carga.error ? <Aviso tipo="error" titulo="No se pudieron cargar los ajustes" accion={<button onClick={traer}>Reintentar</button>}>{carga.error}</Aviso> : <Cargando />
@@ -64,8 +64,8 @@ export default function Ajustes({ r, parte, recargar, onSalir }) {
       <Cabeza sobre="Tu panel, tus reglas" titulo="Ajustes" />
       {carga.error && <Aviso tipo="error" titulo="Los ajustes pueden estar viejos" accion={<button onClick={traer}>Reintentar</button>}>{carga.error}</Aviso>}
       <div className="ajustes">
-        <nav className="menu-ajustes" aria-label="Partes de los ajustes" ref={nav}>{PARTES.map(([p, nombre]) => <a key={p} href={`#/ajustes/${p}`} aria-current={activa === p ? 'true' : undefined}>{nombre}</a>)}</nav>
-        <div>{PARTES.map(([p]) => <Bloque key={p} titulo={contenido[p][0]} className={activa === p ? '' : 'escondida'}>{contenido[p][1]}</Bloque>)}</div>
+        <nav className="menu-ajustes" aria-label="Partes de los ajustes" ref={nav}>{partesDeAjustes().map(([p, nombre]) => <a key={p} href={`#/ajustes/${p}`} aria-current={activa === p ? 'true' : undefined}>{nombre}</a>)}</nav>
+        <div>{partesDeAjustes().map(([p]) => <Bloque key={p} titulo={contenido[p][0]} className={activa === p ? '' : 'escondida'}>{contenido[p][1]}</Bloque>)}</div>
       </div>
       {pide && <Confirmar titulo="Confirma el cambio" boton="Confirmar" onCerrar={() => setPide(null)} onConfirmar={pide.seguir}><p>{pide.texto}</p></Confirmar>}
     </>
@@ -86,7 +86,7 @@ function Limites({ limites, topes, guardar }) {
       <p className="tenue">Se aplica siempre el más estricto entre estos y los topes del equipo. Aflojarlos pide tu contraseña.</p>
       <p>Los agentes paran cuando tu semana llega a <b>{100 - Math.max(limites.reserva_semanal, topes.reserva_semanal ?? 0)}%</b> usado o la ventana de 5 horas a <b>{Math.min(limites.tope_cinco_horas, topes.tope_cinco_horas ?? 100)}%</b>.</p>
       <form onSubmit={(e) => { e.preventDefault(); g.enviar('limites', cambio) }}>
-        {Object.keys(NOMBRES).map((k) => <label key={k} className="fila limite"><span>{NOMBRES[k]}<span className="tenue">Tope del equipo: {topes[k] ?? 'sin dato'}</span></span>
+        {Object.entries(nombresDeLimites()).map(([k, nombre]) => <label key={k} className="fila limite"><span>{nombre}<span className="tenue">Tope del equipo: {topes[k] ?? 'sin dato'}</span></span>
           <input type="number" inputMode="numeric" min="0" required value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} /></label>)}
         <p className="tenue">Los topes del equipo se editan en el archivo del vigilante, no aquí.</p>
         <Error_ texto={g.error} />
@@ -96,7 +96,7 @@ function Limites({ limites, topes, guardar }) {
   )
 }
 
-const MODOS = [
+const modos = () => [
   ['manual', 'Manual', 'Nada arranca sin que lo apruebes.'],
   ['aviso', 'Aviso', 'Si te sobra uso cerca del reinicio semanal, Inicio te propone qué correr. Nada arranca sin que lo apruebes.'],
   ['automatico', 'Automático', 'Lo que se propone se aprueba y empieza solo, dentro de tus topes.'],
@@ -110,7 +110,7 @@ function Modo({ modo, r, guardar, onListo }) {
   const esperan = r.propuestas.filter((c) => c.estado === 'propuesta').length
   return (
     <>
-      <ul className="modos">{MODOS.map(([id, nombre, dice]) => (
+      <ul className="modos">{modos().map(([id, nombre, dice]) => (
         <li key={id} className={modo === id ? 'opcion elegida' : 'opcion'}>
           <div className="cuerpo"><b>{nombre}</b>{modo === id && <span className={`etiqueta ${id === 'automatico' ? 'ambar' : 'verde'}`}>Activo</span>}
             <p className="tenue">{dice}{id === 'automatico' && modo !== id && !permitido && ' Para encenderlo, el archivo de topes del equipo debe llevar «automatico_permitido» en true y el vigilante estar conectado.'}
@@ -131,7 +131,7 @@ function Modo({ modo, r, guardar, onListo }) {
   )
 }
 
-const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
+const diasDeLaSemana = () => ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
 
 function Repeticiones() {
   const [lista, setLista] = useState(null)
@@ -142,7 +142,7 @@ function Repeticiones() {
       <Error_ texto={a.error} />
       {lista?.length === 0 && <p className="tenue">Ninguna. Se activa dentro de una corrida, en «Repetir cada semana».</p>}
       <ul className="renglones">{lista?.map((x) => <li key={x.corrida_id} className="renglon"><div className="cuerpo"><a className="titulo" href={`#/corrida/${x.corrida_id}`}>{x.objetivo}</a>
-        <p className="tenue">{x.dias.map((d) => DIAS[d]).join(', ')}, desde las {x.hora}</p>{x.motivo && <p className="nota-estado">{x.motivo}</p>}</div></li>)}</ul>
+        <p className="tenue">{x.dias.map((d) => diasDeLaSemana()[d]).join(', ')}, desde las {x.hora}</p>{x.motivo && <p className="nota-estado">{x.motivo}</p>}</div></li>)}</ul>
     </section>
   )
 }

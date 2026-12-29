@@ -5,7 +5,7 @@ import { Aviso, Bloque, Cara, Cargando, Vacio, dia, duracion, numero, plural, po
 const nota = (x) => x.calificacion == null ? 'Sin calificar' : `${numero(x.calificacion)} de 5`
 const tiempo = (x) => duracion(x.minutos * 60)
 
-const FILAS = [
+const filasDeTabla = () => [
   ['Corridas terminadas', (p) => numero(p.corridas.terminadas)],
   ['Corridas que fallaron', (p) => numero(p.corridas.fallidas)],
   ['Propuestas rechazadas', (p) => numero(p.corridas.rechazadas)],
@@ -20,7 +20,7 @@ const FILAS = [
   ['Puntos del uso semanal, aprox.', (p) => numero(p.tareas.puntos_aprox)],
 ]
 // Las seis que se ven de un vistazo: nombre, número para comparar, texto y si más es mejor (1), peor (-1) o da igual (0).
-const VISTAZO = [
+const deUnVistazo = () => [
   ['Corridas terminadas', (p) => p.corridas.terminadas, numero, 1], ['Corridas que fallaron', (p) => p.corridas.fallidas, numero, -1],
   ['Calificación', (p) => p.tareas.calificacion, (n) => n == null ? '—' : `${numero(n)} de 5`, 1], ['Tareas terminadas', (p) => p.tareas.terminadas, numero, 1],
   ['Tiempo de trabajo', (p) => p.tareas.minutos, (n) => duracion(n * 60), 0], ['Uso de tu semana', (p) => p.tareas.puntos_aprox, (n) => plural(n, 'punto', 'puntos'), 0],
@@ -47,7 +47,7 @@ function Contenido({ a, b }) {
       <Bloque titulo="Esta semana" lado={<span className="tenue">Del {dia(a.desde)} al {dia(a.hasta - 1)}</span>}>
         {a.vacio && <Vacio icono="historial" titulo="Sin actividad en estos 7 días">Cuando cierre una corrida, aquí verás qué se hizo, cuánto gastó y qué te sirvió.</Vacio>}
         {!(a.vacio && b.vacio) && <>
-          <dl className="datos de-seis">{VISTAZO.map(([nombre, leer, decir, sentido]) => {
+          <dl className="datos de-seis">{deUnVistazo().map(([nombre, leer, decir, sentido]) => {
             const x = leer(a), y = leer(b), d = (x ?? 0) - (y ?? 0), hay = x != null && y != null && Math.abs(d) >= .05
             return <div key={nombre} className="dato"><dt>{nombre}</dt><dd><strong>{decir(x)}</strong>
               <small className={hay && sentido ? d * sentido > 0 ? 'bien' : 'mal' : ''}>{hay && (d > 0 ? '↑ ' : '↓ ')}antes: {decir(y)}</small></dd></div>
@@ -56,7 +56,7 @@ function Contenido({ a, b }) {
             <p className="tenue">Últimos 7 días, contando hoy. Cada tarea cuenta el día en que cerró.</p>
             <div className="tabla"><table>
               <thead><tr><th scope="col"><span className="oculto">Dato</span></th><th scope="col">Últimos 7 días</th><th scope="col">7 anteriores</th></tr></thead>
-              <tbody>{FILAS.map(([nombre, valor]) => <tr key={nombre}><th scope="row">{nombre}</th><td>{valor(a)}</td><td>{valor(b)}</td></tr>)}</tbody>
+              <tbody>{filasDeTabla().map(([nombre, valor]) => <tr key={nombre}><th scope="row">{nombre}</th><td>{valor(a)}</td><td>{valor(b)}</td></tr>)}</tbody>
             </table></div>
             <p className="tenue">Los puntos son aproximados: se miden enteros, así que una tarea corta puede marcar 0, e incluyen lo que tú usaste al mismo tiempo.</p>
           </details>
@@ -72,8 +72,8 @@ function Contenido({ a, b }) {
               · aprox. {plural(x.puntos_aprox, 'punto', 'puntos')}</p></div>
           </li>))}</ul></Bloque>}
         {listas && <div className="columna">
-          <Lista titulo="Lo mejor calificado" tareas={a.mejores} detalle={(t) => `${t.nombre} · ${nota(t)}`} />
-          <Lista titulo="Lo que falló" tareas={a.fallas} total={a.fallas_total} detalle={(t) => t.motivo || 'No informó el motivo.'} />
+          <Lista titulo="Lo mejor calificado" tareas={a.mejores} detalle={(tarea) => `${tarea.nombre} · ${nota(tarea)}`} />
+          <Lista titulo="Lo que falló" tareas={a.fallas} total={a.fallas_total} detalle={(tarea) => tarea.motivo || 'No informó el motivo.'} />
         </div>}
       </div>}
     </>
@@ -84,9 +84,9 @@ function Lista({ titulo, tareas, total = tareas.length, detalle }) {
   if (!tareas.length) return null
   return (
     <Bloque titulo={titulo}>
-      <ul className="renglones">{tareas.map((t) => (
-        <li key={t.tarea_id ?? `c${t.corrida_id}`} className="renglon"><div className="cuerpo"><a className="titulo" href={`#/corrida/${t.corrida_id}`}>{t.titulo}</a>
-          <p className="tenue">Corrida #{t.corrida_id} · {detalle(t)}</p></div></li>))}</ul>
+      <ul className="renglones">{tareas.map((tarea) => (
+        <li key={tarea.tarea_id ?? `c${tarea.corrida_id}`} className="renglon"><div className="cuerpo"><a className="titulo" href={`#/corrida/${tarea.corrida_id}`}>{tarea.titulo}</a>
+          <p className="tenue">Corrida #{tarea.corrida_id} · {detalle(tarea)}</p></div></li>))}</ul>
       {total > tareas.length && <p className="tenue">Y {total - tareas.length} más en el historial.</p>}
     </Bloque>
   )
