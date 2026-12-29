@@ -86,6 +86,38 @@ def test_sin_relevos_no_cambia_el_latido(m):
     assert m.p.late()["relevos"] == {"repos": {}, "subir": [], "traer": []}
 
 
+def test_se_sabe_que_le_falta_a_un_relevo(m):
+    r = Relevo(m)
+    r.late()
+    pedidos = lambda: r.pide("GET", "/config").json()["comandos_pedidos"]
+    assert pedidos() is None and [x["faltan"] for x in m.panel("GET", "/equipos")] == [[], []]     # vigilantes anteriores
+    m.p.acepta["comandos"] = ["npm test *", "git status *"]
+    m.p.late()
+    assert pedidos() == ["npm test *", "git status *"]
+    r.acepta["faltan"] = ["el programa npm"]
+    r.late()
+    assert [x["faltan"] for x in m.panel("GET", "/equipos")] == [[], ["el programa npm"]]
+    assert pedidos() == ["npm test *", "git status *"]        # lo que diga un relevo no cambia lo que se pide
+    r.acepta["faltan"] = []
+    r.late()
+    assert m.panel("GET", "/equipos")[1]["faltan"] == []
+    del m.p.acepta["comandos"]      # dejó de compartir
+    m.p.late()
+    assert pedidos() is None
+
+
+def test_un_aviso_raro_no_detiene_el_latido_ni_cambia_el_reparto(m):
+    r = Relevo(m, faltan=["bien", "mal\x1b[2J", "", "x" * 201, 5] + ["otro"] * 80, comandos=["no soy el principal"])
+    cid = con_repo(m)
+    caido(m, 0)
+    assert r.late()["corrida"]["id"] == cid
+    assert m.panel("GET", "/equipos")[1]["faltan"] == ["bien"] + ["otro"] * 49
+    assert r.pide("GET", "/config").json()["comandos_pedidos"] is None
+    r.acepta["faltan"] = "no es una lista"
+    r.late(cid)
+    assert m.panel("GET", "/equipos")[1]["faltan"] == []
+
+
 def test_cada_equipo_lleva_su_espacio_y_no_chocan(m):
     encendido(m), encendido(m, nombre="B")
     r = Relevo(m)

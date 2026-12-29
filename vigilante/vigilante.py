@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import configuracion
+import faltantes
 import limpieza
 import proceso
 import red
@@ -83,6 +84,7 @@ class Tiempos:
     avance = 60
     lectura_fresca = 60
     limpieza = 3600
+    faltantes = 1800
 
 
 def seccion(texto, nombre):
@@ -178,6 +180,7 @@ class Vigilante:
         self.buzon = Buzon(cliente, str(self.propio), self.registrar)
         self.latido = Latido(cliente, self.armar_latido, self.buzon, self.registrar, tiempos.latido)
         self.relevos = relevos.Relevos(cfg, cliente, self.registrar, self.latido, self.salir, self.propio)
+        self.revision = faltantes.Revision(cfg, cliente, self.registrar, self.salir, tiempos.faltantes)
         self._ultimo_aviso = None
 
     # ---- utilidades ----
@@ -226,7 +229,10 @@ class Vigilante:
             topes = duros
         with self.candado:
             s = dict(self.situacion)
-        return dict(s, carril=self.carril, uso=self.uso(topes)[0], topes=duros, acepta=configuracion.aceptadas(self.cfg))
+        acepta, faltan = configuracion.aceptadas(self.cfg), self.revision.faltan
+        if faltan is not None:
+            acepta["faltan"] = faltan
+        return dict(s, carril=self.carril, uso=self.uso(topes)[0], topes=duros, acepta=acepta)
 
     # ---- decisiones ----
 
@@ -768,6 +774,8 @@ class Vigilante:
         relector.start()
         if not self.cfg["relevo"] and not self.carril:
             threading.Thread(target=self.relevos.correr, args=(self.t.latido,), daemon=True).start()
+        if self.cfg["relevo"] and not self.carril:      # lo que acepta el equipo lo dice su primer carril
+            self.revision.start()
         self.registrar("Vigilante en marcha")
         while not self.salir.is_set():
             if not self.intento():
@@ -808,7 +816,7 @@ def revisar(cfg):
         mal += not ok
         print("{} {}".format("OK   " if ok else "FALTA", texto))
 
-    datos = Path(cfg["carpeta_datos"])
+    datos, cliente = Path(cfg["carpeta_datos"]), None
     datos.mkdir(parents=True, exist_ok=True)
     try:
         configuracion.cargar_topes(cfg["archivo_topes"])
@@ -817,7 +825,7 @@ def revisar(cfg):
     except ErrorConfiguracion as e:
         linea(False, str(e))
     try:
-        configuracion.leer_token(cfg["archivo_token"])
+        cliente = Cliente(cfg["servidor_url"], configuracion.leer_token(cfg["archivo_token"]))
         linea(True, "token del vigilante legible")
     except ErrorConfiguracion as e:
         linea(False, str(e))
@@ -853,6 +861,8 @@ def revisar(cfg):
               + sal.replace("\n", " ").strip())
         linea("SIN_RED" in sal, "el sandbox no tiene red propia")
         linea("SIN_SUDO" in sal, "sudo no puede elevar permisos dentro del sandbox")
+    if cfg["relevo"] and cliente:
+        faltantes.mostrar(cfg, cliente)     # AVISO no es FALTA: el relevo sirve, pero no para todo
     return 1 if mal else 0
 
 

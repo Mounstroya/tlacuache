@@ -102,6 +102,18 @@ El panel guarda las entregas 14 días, hasta 3 GB en total. Si un equipo lleva u
 
 Los dos instaladores se pueden repetir: actualizan el programa y conservan tu configuración.
 
+### Si a un relevo le falta algo
+Un relevo tiene su propia lista de `comandos`, sus programas y, si lo instalas, su [taller](../taller/README.md). El equipo principal informa los `comandos` de su configuración cuando comparte algún repo, y cada relevo los compara con lo que hay en él. Lo dice en tres lugares: `revisar` y el final del instalador, con renglones `AVISO`; el registro del vigilante; y *Ajustes > Computadoras*, como «Le falta: …».
+
+Revisa que cada comando esté permitido, que su programa se pueda ejecutar dentro del aislamiento de una tarea, que `Bash` esté permitido y, si se pide el taller, que se pueda leer y que su navegador abra. En marcha lo repite cada media hora, menos el navegador, que se abre una vez al arrancar: si lo arreglas, reinicia el servicio.
+
+- `AVISO` no es `FALTA`: el relevo queda instalado y sigue recibiendo tareas. No cambia el código de salida, los permisos ni el reparto. `NOTA` dice que algo todavía no se pudo revisar.
+- Nada se instala ni se agrega solo. La lista que llega del panel es un dato: ningún comando se ejecuta, solo se busca su programa.
+- Se arregla en `config.local.json` del relevo (en `ajustes/`, o en `/etc/agentes/` si usaste `sudo`) y repitiendo el instalador.
+- Un programa debe estar instalado para todo el equipo. Lo que está en tu carpeta personal, como Node con `nvm`, no se ve desde una tarea.
+- Si avisa de un comando que ningún repo usa, por ejemplo `npm test *`, que viene en la configuración de ejemplo, quítalo de `comandos` en el equipo principal.
+- No revisa los paquetes de Python o de Node que use cada repo, ni un programa que venga dentro del propio repo.
+
 **Sin sudo** (`instalar_relevo_usuario.sh`) el vigilante corre con tu usuario, pero dentro de una caja de `bwrap`: ahí no existen tu carpeta personal, tus discos, Docker ni `sudo`, y sus topes y su programa son de solo lectura. Cada tarea va además en su propia caja, igual que siempre. A cambio pierde la segunda capa de red (`IPAddressDeny`), que solo da el systemd del sistema; la primera, `red.py`, sigue cerrando tu red local. El `claude` que usa es una copia y su sesión es aparte.
 
 ```sh

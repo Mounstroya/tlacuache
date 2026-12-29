@@ -96,7 +96,16 @@ if ! "${COMO[@]}" /opt/agentes/bin/claude auth status >/dev/null 2>&1; then
   echo; echo "Ahora inicia sesión con tu cuenta de Claude."
   "${COMO[@]}" /opt/agentes/bin/claude auth login || alto "no se inició sesión. Repite el instalador."
 fi
-"${COMO[@]}" python3 -I /opt/agentes/vigilante/lanzar.py revisar --config $AJUSTES/config.local.json || alto "corrige lo que dice FALTA y repite el instalador."
+echo "Reviso esta computadora. Puede tardar un par de minutos…"
+SALE="$("${COMO[@]}" python3 -I /opt/agentes/vigilante/lanzar.py revisar --config $AJUSTES/config.local.json)" && BIEN=1 || BIEN=0
+printf '%s\n' "$SALE"
+[ "$BIEN" = 1 ] || alto "corrige lo que dice FALTA y repite el instalador."
 systemctl enable -q agentes-vigilante
 systemctl restart agentes-vigilante
 echo; echo "Listo. En unos segundos aparece como «Conectada» en Ajustes > Computadoras."
+# Lo que falta no detiene la instalación, pero se repite al final para que no se pierda entre los demás renglones.
+RESUMEN="$(printf '%s\n' "$SALE" | sed -n 's/^RESUMEN //p')"
+if [ -n "$RESUMEN" ]; then
+  echo; echo "OJO: $RESUMEN."
+  echo "Arriba, en cada AVISO, dice cómo arreglarlo. La configuración está en $AJUSTES/config.local.json. Después repite este instalador."
+fi

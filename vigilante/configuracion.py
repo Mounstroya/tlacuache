@@ -72,6 +72,16 @@ def _lista_textos(cfg, clave):
     return v
 
 
+def comando_valido(c):
+    """Si ese texto puede estar en «comandos»."""
+    partes = c.split()
+    return not (not re.fullmatch(r"[A-Za-z0-9_./-][A-Za-z0-9_ ./:=*-]*", c) or not partes
+                or os.path.basename(partes[0]) in COMANDOS_PROHIBIDOS or "*" in partes[0]
+                or os.path.basename(partes[0]) == "git" and (
+                    len(partes) < 2 or "*" in partes[1] or partes[1].startswith("-")
+                    or partes[1] in ("push", "config", "remote")))
+
+
 def cargar_config(ruta):
     ruta = Path(ruta).resolve()
     dato = leer_json(ruta)
@@ -100,12 +110,7 @@ def cargar_config(ruta):
     if fuera:
         raise ErrorConfiguracion("Herramientas fuera de la lista cerrada: " + ", ".join(sorted(fuera)))
     for c in _lista_textos(cfg, "comandos"):
-        partes = c.split()
-        if (not re.fullmatch(r"[A-Za-z0-9_./-][A-Za-z0-9_ ./:=*-]*", c) or not c.split()
-                or os.path.basename(partes[0]) in COMANDOS_PROHIBIDOS or "*" in partes[0]
-                or os.path.basename(partes[0]) == "git" and (
-                    len(partes) < 2 or "*" in partes[1] or partes[1].startswith("-")
-                    or partes[1] in ("push", "config", "remote"))):
+        if not comando_valido(c):
             raise ErrorConfiguracion("Comando no permitido en «comandos»: {}".format(c))
     for m in _lista_textos(cfg, "modelos"):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]*", m):
@@ -152,7 +157,9 @@ def aceptadas(cfg):
             "herramientas": [h for h in cfg["herramientas"] if not (h == "Bash" and sin_bash)],
             "repos": [] if cfg["relevo"] else list(cfg["repos"]),
             "espacios": True,       # sabe montar archivos de rondas anteriores
-            **({"recibe_repos": True} if cfg["relevo"] else {}), **({"compartidos": compartidos} if compartidos else {})}
+            **({"recibe_repos": True} if cfg["relevo"] else {}),
+            # lo que necesitan esos repos: cada relevo lo compara con lo que tiene
+            **({"compartidos": compartidos, "comandos": [c for c in cfg["comandos"] if len(c) <= 200][:200]} if compartidos else {})}
 
 
 def leer_token(ruta):

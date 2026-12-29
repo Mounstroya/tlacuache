@@ -17,8 +17,8 @@ export default function Computadoras({ activa }) {
   useEffect(() => {
     if (!activa) return
     traer()
-    const t = setInterval(traer, 15000)
-    return () => clearInterval(t)
+    const reloj = setInterval(traer, 15000)
+    return () => clearInterval(reloj)
   }, [activa])
   if (!lista) return carga.error ? <Aviso tipo="error" titulo="No se pudo cargar la lista" accion={<button onClick={traer}>Reintentar</button>}>{carga.error}</Aviso> : <Cargando />
   return (
@@ -30,6 +30,10 @@ export default function Computadoras({ activa }) {
           x.semanal != null && `semana ${Math.round(x.semanal)}% usada`].filter(Boolean).join(' · ')}</p>
         {x.trabaja_en.length > 0 && <p>Trabaja en: {x.trabaja_en.join(', ')}</p>}
         {x.conectado && !x.trabaja_en.length && x.motivo && <p className="tenue">{x.motivo}</p>}
+        {x.faltan?.length > 0 && <>
+          <p><b>Le falta:</b> {x.faltan.slice(0, 4).join(', ')}{x.faltan.length > 4 && ` y ${x.faltan.length - 4} más`}.</p>
+          <p className="tenue">Sigue trabajando, pero las tareas que lo necesiten pueden fallar ahí. Para arreglarlo, repite el instalador en esa computadora: te dice qué hacer con cada cosa.</p>
+        </>}
       </div>{x.id > 0 && <button onClick={() => setQuita(x)}>Quitar<span className="oculto"> {x.nombre}</span></button>}</li>)}</ul>
 
       {nueva ? <Aviso titulo={`Código de «${nueva.nombre}»`} accion={<button onClick={() => { setNueva(null); traer() }}>Ya lo guardé</button>}>
