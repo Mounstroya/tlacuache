@@ -64,9 +64,9 @@ def leer_config(ruta):
     if not c["autor"].get("nombre") or not c["autor"].get("correo"):
         raise SystemExit("«autor» lleva nombre y correo: así firma los commits.")
     otro = c["pruebas_en"]
-    if otro and (set(otro) - {"ssh", "carpeta", "limites", "llevar"} or not otro.get("carpeta") or len(otro.get("ssh") or []) < 2
-                 or not all(isinstance(otro.get(k, []), list) for k in ("ssh", "limites", "llevar"))):
-        raise SystemExit("«pruebas_en» lleva «ssh» (el comando, como lista, con el equipo al final), «carpeta» y, si quieres, «limites» y «llevar».")
+    if otro and (set(otro) - {"ssh", "carpeta", "limites", "llevar", "montar"} or not otro.get("carpeta") or len(otro.get("ssh") or []) < 2
+                 or not all(isinstance(otro.get(k, []), list) for k in ("ssh", "limites", "llevar", "montar"))):
+        raise SystemExit("«pruebas_en» lleva «ssh» (el comando, como lista, con el equipo al final), «carpeta» y, si quieres, «limites», «llevar» y «montar».")
     for nombre, r in c["repos"].items():
         if not NOMBRE.fullmatch(nombre) or set(r) - set(DE_REPO):
             raise SystemExit("Revisa el repo «{}»: solo lleva {}.".format(nombre, ", ".join(DE_REPO)))
@@ -250,7 +250,7 @@ def probar_lejos(cfg, carpeta, orden):
     """Manda la carpeta ya armada, sin .git, y espera el resultado. Ni la clave de GitHub ni el historial salen de aquí."""
     otro, limite = cfg["pruebas_en"], cfg["limite_pruebas_segundos"]
     programa = Path(__file__).read_bytes()
-    pedido = {"carpeta": otro["carpeta"], "limites": otro.get("limites", []), "orden": list(orden), "montar": list(cfg["montar"]),
+    pedido = {"carpeta": otro["carpeta"], "limites": otro.get("limites", []), "orden": list(orden), "montar": otro.get("montar", cfg["montar"]),
               "llevar": otro.get("llevar", []), "limite": limite}
     ssh = otro["ssh"][:-1] + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", otro["ssh"][-1]]
     with tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as caja:
@@ -319,7 +319,8 @@ def del_otro_lado(entrada):
                 raise Falla("todavía corre otra prueba")
             for vieja in raiz.glob("corrida-*"):        # por si se apagó a media prueba
                 shutil.rmtree(str(vieja), ignore_errors=True)
-            falta = [m for m in d["montar"] if not os.path.exists(m)]
+            montar = [[m, m] if isinstance(m, str) else [os.path.expanduser(m[0]), m[1]] for m in d["montar"]]
+            falta = [m[0] for m in montar if not os.path.exists(m[0])]
             if falta:
                 raise Falla("no tiene " + ", ".join(falta))
             if d["limites"]:
@@ -339,7 +340,7 @@ def del_otro_lado(entrada):
                         tar.extractall(t, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
                 threading.Thread(target=vigilar, daemon=True).start()
                 print("empezaron", flush=True)
-                montar = d["montar"] + [[str(Path(t, "llevar", str(n))), ruta] for n, ruta in enumerate(d["llevar"])]
+                montar += [[str(Path(t, "llevar", str(n))), ruta] for n, ruta in enumerate(d["llevar"])]
                 pasan, salida = aislar(Path(t, "trabajo"), d["orden"], montar, d["limite"], d["limites"])
         r = {"pasan": pasan, "salida": salida}
     except Exception as e:

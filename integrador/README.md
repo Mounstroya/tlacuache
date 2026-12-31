@@ -68,6 +68,9 @@ Si este equipo tiene cosas más importantes que hacer, las pruebas pueden correr
 - `carpeta` es solo para esto. Lo que quede ahí de una prueba anterior se borra.
 - `limites` es opcional: propiedades de systemd para todo lo que abran las pruebas. Sin ellas solo se les baja la prioridad.
 - `llevar` es opcional: archivos o carpetas chicas de aquí que las pruebas deben ver iguales allá, encima de lo que haya en esa ruta. Sirve si los dos talleres no son la misma versión.
+- `montar` es opcional y sustituye al general. Acepta pares `[dónde está allá, dónde se ve]`: `[["~/taller", "/opt/agentes/taller"]]`.
+
+Las pruebas deben dar lo mismo en los dos lados. Usa la **misma versión del navegador y de los paquetes**: con otra, una pantalla puede medir distinto y una rama buena se rechaza. Antes de encenderlo, corre ahí la rama principal de cada repo.
 
 Allá necesitas Linux con `python3`, `bubblewrap` y lo que pongas en `montar`, en las mismas rutas. El integrador no se instala: viaja con cada prueba, así el aislamiento es el mismo. Corre una prueba a la vez. Al terminar, al pasarse del tiempo o si se corta la conexión, se paran los procesos y se borra la copia.
 

@@ -208,7 +208,10 @@ class Integrar(unittest.TestCase):
         (base / "lib" / "ayuda.txt").write_text("de aqui")
         # Allá, en la misma ruta, hay otra versión: el ssh de mentira la cambia después de que salió la de aquí.
         self.otro_equipo('echo de alla > {}/lib/ayuda.txt; exec sh -c "$orden"'.format(base), llevar=[str(base / "lib")])
-        self.cfg["montar"] = [str(base)]
+        (base / "alla").mkdir()
+        (base / "alla" / "lib").mkdir()
+        self.cfg["montar"] = ["/no/existe"]
+        self.cfg["pruebas_en"]["montar"] = [[str(base / "alla"), str(base)]]      # allá está en otra ruta
         (self.t / "copia").mkdir()
         pasan, salida = i.probar(self.cfg, self.t / "copia", ["cat", str(base / "lib" / "ayuda.txt")])
         self.assertEqual((pasan, salida), (True, "de aqui"))
