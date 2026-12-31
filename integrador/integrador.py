@@ -11,13 +11,16 @@ vigilante, ni el panel la tienen. Solo biblioteca estándar, Python 3.8+.
     integrador.py espejos  --config config.local.json     baja la rama principal de cada repo
 """
 import argparse
+import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -28,7 +31,7 @@ from pathlib import Path
 INICIALES = {
     "servidor_url": "", "archivo_token": "", "carpeta": "/var/lib/agentes-integrador", "entregas": "/var/lib/agentes-salida",
     "github_archivo_token": "", "github_comando_token": [], "github_api": "https://api.github.com", "github_git": "https://github.com",
-    "autor": {}, "cada_segundos": 20, "limite_pruebas_segundos": 600, "montar": [],
+    "autor": {}, "cada_segundos": 20, "limite_pruebas_segundos": 600, "montar": [], "pruebas_en": {},
     "omitir": [], "repos": {}}
 DE_REPO = {"github": "", "rama": "main", "pruebas": [], "no_tocar": [], "al_unir": []}
 # Con esto una rama podría ejecutar algo en GitHub, cambiar cómo se lee el repo o subir una clave.
@@ -40,6 +43,10 @@ NOMBRE = re.compile(r"[A-Za-z0-9][\w.-]{0,79}")
 
 class Falla(Exception):
     """Algo del equipo o de la red: se vuelve a intentar."""
+
+
+class SinEquipo(Falla):
+    """El equipo de las pruebas no está. No es culpa de la rama: espera sin gastar intentos."""
 
 
 # ---------------------------------------------------------------- configuración
@@ -56,6 +63,10 @@ def leer_config(ruta):
         raise SystemExit("Pon «github_archivo_token» o «github_comando_token», uno de los dos.")
     if not c["autor"].get("nombre") or not c["autor"].get("correo"):
         raise SystemExit("«autor» lleva nombre y correo: así firma los commits.")
+    otro = c["pruebas_en"]
+    if otro and (set(otro) - {"ssh", "carpeta", "limites", "llevar"} or not otro.get("carpeta") or len(otro.get("ssh") or []) < 2
+                 or not all(isinstance(otro.get(k, []), list) for k in ("ssh", "limites", "llevar"))):
+        raise SystemExit("«pruebas_en» lleva «ssh» (el comando, como lista, con el equipo al final), «carpeta» y, si quieres, «limites» y «llevar».")
     for nombre, r in c["repos"].items():
         if not NOMBRE.fullmatch(nombre) or set(r) - set(DE_REPO):
             raise SystemExit("Revisa el repo «{}»: solo lleva {}.".format(nombre, ", ".join(DE_REPO)))
@@ -177,36 +188,163 @@ class Copia:
 
 
 def probar(cfg, carpeta, orden):
-    """Corre las pruebas en una copia, sin red, sin variables y sin ver nada más del equipo. (pasan, salida)."""
+    """Corre las pruebas en una copia, aquí o en el equipo de «pruebas_en». (pasan, salida)."""
     if not orden:
         return True, "Este repo no tiene pruebas configuradas."
+    if cfg["pruebas_en"]:
+        return probar_lejos(cfg, carpeta, orden)
     with tempfile.TemporaryDirectory(prefix="integrar-") as t:
         copia = Path(t, "trabajo")
         shutil.copytree(str(carpeta), str(copia), symlinks=True, ignore=shutil.ignore_patterns(".git"))
-        b = ["bwrap", "--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
-             "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-        for d in ("bin", "sbin", "lib", "lib64"):
-            if os.path.islink("/" + d):
-                b += ["--symlink", os.readlink("/" + d), "/" + d]
-            elif os.path.isdir("/" + d):
-                b += ["--ro-bind", "/" + d, "/" + d]
-        for r in ["/etc/fonts", "/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/localtime"] + list(cfg["montar"]):
-            if os.path.exists(r):
-                b += ["--ro-bind", os.path.realpath(r), r]
-        b += ["--bind", str(copia), "/trabajo", "--chdir", "/trabajo", "--"] + list(orden)
-        with tempfile.TemporaryFile() as f:
-            p = subprocess.Popen(b, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True,
-                                 env={"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/tmp"})
+        return aislar(copia, orden, cfg["montar"], cfg["limite_pruebas_segundos"])
+
+
+def aislar(copia, orden, montar, limite, limites=()):
+    """Sin red, sin variables y sin ver nada más del equipo. `limites`: propiedades de systemd, como MemoryMax=4G.
+    `montar`: rutas, o pares [dónde está, dónde se ve]."""
+    b = ["bwrap", "--die-with-parent", "--new-session", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
+         "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for d in ("bin", "sbin", "lib", "lib64"):
+        if os.path.islink("/" + d):
+            b += ["--symlink", os.readlink("/" + d), "/" + d]
+        elif os.path.isdir("/" + d):
+            b += ["--ro-bind", "/" + d, "/" + d]
+    for r in ["/etc/fonts", "/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/localtime"] + list(montar):
+        de, en = (r, r) if isinstance(r, str) else r
+        if os.path.exists(de):
+            b += ["--ro-bind", os.path.realpath(de), en]
+    b += ["--bind", str(copia), "/trabajo", "--chdir", "/trabajo", "--"] + list(orden)
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/tmp"}
+    if limites:     # systemd-run necesita las variables de la sesión; las pruebas no las ven
+        b = con_limites(limites) + ["env", "-i"] + ["{}={}".format(*x) for x in env.items()] + b
+        env = None
+    with tempfile.TemporaryFile() as f:
+        p = subprocess.Popen(b, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        try:
+            codigo, extra = p.wait(limite), ""
+        except BaseException as e:      # también si se corta la conexión: nada se queda corriendo
+            os.killpg(p.pid, signal.SIGKILL)
+            codigo, extra = p.wait() or 1, "\nLas pruebas pasaron del tiempo permitido."
+            time.sleep(0.5)     # lo de adentro muere un instante después que bwrap
+            if not isinstance(e, subprocess.TimeoutExpired):
+                raise
+        f.seek(max(0, f.tell() - 6000) if f.seek(0, 2) else 0)
+        salida = f.read().decode("utf-8", "replace").strip()[-4000:] + extra
+        if codigo and salida.startswith("bwrap: "):      # falló el aislamiento, no el trabajo del agente
+            raise Falla("no se pudieron aislar las pruebas: " + salida[:300])
+        return codigo == 0, salida
+
+
+def con_limites(limites):
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect"] + [y for x in limites for y in ("-p", x)] + ["--"]
+
+
+# ---------------------------------------------------------------- pruebas en otro equipo
+
+# Allá no se instala nada: este mismo archivo viaja por la conexión, así el aislamiento es siempre el de esta versión.
+ARRANQUE = ("import sys;e=sys.stdin.buffer;n=int(e.readline());m={'__name__':'integrador'};"
+            "exec(compile(e.read(n),'integrador.py','exec'),m);m['del_otro_lado'](e)")
+
+
+def probar_lejos(cfg, carpeta, orden):
+    """Manda la carpeta ya armada, sin .git, y espera el resultado. Ni la clave de GitHub ni el historial salen de aquí."""
+    otro, limite = cfg["pruebas_en"], cfg["limite_pruebas_segundos"]
+    programa = Path(__file__).read_bytes()
+    pedido = {"carpeta": otro["carpeta"], "limites": otro.get("limites", []), "orden": list(orden), "montar": list(cfg["montar"]),
+              "llevar": otro.get("llevar", []), "limite": limite}
+    ssh = otro["ssh"][:-1] + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", otro["ssh"][-1]]
+    with tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as caja:
+        with tarfile.open(fileobj=caja, mode="w:gz", compresslevel=3) as tar:
+            tar.add(str(carpeta), "trabajo", filter=lambda x: None if x.name.split("/")[-1] == ".git" else x)
+            for n, ruta in enumerate(pedido["llevar"]):
+                tar.add(os.path.realpath(ruta), "llevar/{}".format(n))
+        pedido["bytes"] = caja.tell()
+        caja.seek(0)
+        p = subprocess.Popen(ssh + ["exec python3 -I -c " + shlex.quote(ARRANQUE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, start_new_session=True)
+        reloj = threading.Timer(limite + 300, p.kill)       # allá hay otro reloj, con el límite exacto
+        reloj.daemon = True
+        reloj.start()
+        try:
             try:
-                codigo, extra = p.wait(cfg["limite_pruebas_segundos"]), ""
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-                codigo, extra = p.wait() or 1, "\nLas pruebas pasaron del tiempo permitido."
-            f.seek(max(0, f.tell() - 6000) if f.seek(0, 2) else 0)
-            salida = f.read().decode("utf-8", "replace").strip()[-4000:] + extra
-            if codigo and salida.startswith("bwrap: "):      # falló el aislamiento, no el trabajo del agente
-                raise Falla("no se pudieron aislar las pruebas: " + salida[:300])
-            return codigo == 0, salida
+                p.stdin.write(b"%d\n" % len(programa) + programa + json.dumps(pedido).encode() + b"\n")
+                shutil.copyfileobj(caja, p.stdin)
+                p.stdin.flush()
+            except BrokenPipeError:
+                pass        # colgó antes de recibir todo: el motivo viene en su respuesta
+            # La entrada se queda abierta a propósito: si este programa muere, allá se dan cuenta y paran.
+            dicho = p.stdout.read(1024 * 1024).decode("utf-8", "replace").splitlines()
+        finally:
+            reloj.cancel()
+            p.kill()
+            p.wait()
+            for x in (p.stdin, p.stdout):
+                try:
+                    x.close()
+                except OSError:
+                    pass
+        try:
+            r = json.loads(dicho[-1])
+            if "falla" in r:
+                raise SinEquipo("el equipo de pruebas no pudo: {}".format(r["falla"]))
+            return bool(r["pasan"]), str(r["salida"])
+        except (IndexError, ValueError, KeyError, TypeError):
+            err.seek(0)
+            motivo = err.read(4000).decode("utf-8", "replace").strip()[-300:] or "se cortó la conexión"
+        # Si ya habían empezado cuenta como intento: una rama que tumba al equipo no se puede repetir sin fin.
+        raise (Falla if "empezaron" in dicho else SinEquipo)("el equipo de pruebas no respondió: " + motivo)
+
+
+def del_otro_lado(entrada):
+    """Corre en el equipo de las pruebas. Contesta un renglón al empezar y otro, en JSON, al terminar."""
+    def salir(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)       # la limpieza no se interrumpe
+        raise SystemExit(1)
+
+    def vigilar():
+        while os.read(0, 65536):
+            pass
+        os.kill(os.getpid(), signal.SIGTERM)        # colgaron
+
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, salir)
+    try:
+        d = json.loads(entrada.readline().decode("utf-8"))
+        os.nice(15)
+        raiz = Path(d["carpeta"]).expanduser()
+        raiz.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(str(raiz / "candado"), "w") as candado:
+            try:
+                fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Falla("todavía corre otra prueba")
+            for vieja in raiz.glob("corrida-*"):        # por si se apagó a media prueba
+                shutil.rmtree(str(vieja), ignore_errors=True)
+            falta = [m for m in d["montar"] if not os.path.exists(m)]
+            if falta:
+                raise Falla("no tiene " + ", ".join(falta))
+            if d["limites"]:
+                os.environ.setdefault("XDG_RUNTIME_DIR", "/run/user/{}".format(os.getuid()))
+                r = subprocess.run(con_limites(d["limites"]) + ["true"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+                if r.returncode:
+                    raise Falla("no acepta los límites: " + r.stdout.decode("utf-8", "replace")[-300:])
+            with tempfile.TemporaryDirectory(prefix="corrida-", dir=str(raiz)) as t:
+                with tempfile.TemporaryFile(dir=t) as caja:
+                    while caja.tell() < d["bytes"]:
+                        trozo = entrada.read(min(65536, d["bytes"] - caja.tell()))
+                        if not trozo:
+                            raise Falla("la carpeta llegó incompleta")
+                        caja.write(trozo)
+                    caja.seek(0)
+                    with tarfile.open(fileobj=caja, mode="r:gz") as tar:
+                        tar.extractall(t, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
+                threading.Thread(target=vigilar, daemon=True).start()
+                print("empezaron", flush=True)
+                montar = d["montar"] + [[str(Path(t, "llevar", str(n))), ruta] for n, ruta in enumerate(d["llevar"])]
+                pasan, salida = aislar(Path(t, "trabajo"), d["orden"], montar, d["limite"], d["limites"])
+        r = {"pasan": pasan, "salida": salida}
+    except Exception as e:
+        r = {"falla": "{}".format(e)[:500] or type(e).__name__}
+    print("\n" + json.dumps(r), flush=True)
 
 
 # ---------------------------------------------------------------- una rama
@@ -264,7 +402,10 @@ def integrar(cfg, x, registrar):
     titulo = titulo_de(x)
     c.git("commit", "-q", "--no-verify", "-m", titulo)
     commit = c.git("rev-parse", "HEAD")
+    inicio = time.monotonic()
     pasan, salida = probar(cfg, c.trabajo, r["pruebas"])
+    if cfg["pruebas_en"]:
+        registrar("tarea {}: pruebas en el otro equipo, {:.0f} s".format(tid, time.monotonic() - inicio))
     if not pasan:       # no se sube: el equipo ve la salida y lo arregla en la siguiente ronda
         return "pruebas", None, salida
     rama = "agente/{}".format(tid)
@@ -326,6 +467,10 @@ class Servicio:
             try:
                 estado, url, detalle = integrar(self.cfg, x, self.registrar)
                 self.fallas.pop(tid, None)
+            except SinEquipo as e:
+                self.visto[tid] = time.monotonic() + 300
+                self.registrar("tarea {}: {}. Espera y se repite en 5 minutos".format(tid, e))
+                continue
             except (Falla, OSError, subprocess.SubprocessError, KeyError, AttributeError) as e:
                 self.fallas[tid] = self.fallas.get(tid, 0) + 1
                 self.visto[tid] = time.monotonic() + min(900, 60 * self.fallas[tid])
@@ -361,7 +506,14 @@ def revisar(cfg):
         print("{} {}{}".format("bien " if ok else "FALTA", que, "" if ok or not como else ". " + como))
 
     decir(bool(shutil.which("git")), "git")
-    decir(bool(shutil.which("bwrap")), "bwrap", "Instala bubblewrap: las pruebas corren aisladas")
+    if cfg["pruebas_en"]:
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                decir(probar(cfg, t, ["true"])[0], "correr pruebas en el otro equipo")
+        except (Falla, OSError) as e:
+            decir(False, "correr pruebas en el otro equipo", str(e))
+    else:
+        decir(bool(shutil.which("bwrap")), "bwrap", "Instala bubblewrap: las pruebas corren aisladas")
     decir(os.access(cfg["entregas"], os.R_OK | os.X_OK), "leer las entregas", "Este usuario debe estar en el grupo de los agentes")
     try:
         codigo, _ = pedir("GET", cfg["servidor_url"].rstrip("/") + "/api/integrador/ramas", secreto(cfg["archivo_token"]), directo=True)

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -160,6 +161,115 @@ class Integrar(unittest.TestCase):
         pasan, salida = i.probar(self.cfg, self.t / "copia", orden)
         self.assertTrue(pasan, salida)
 
+    def otro_equipo(self, guion='exec sh -c "$orden"', **mas):
+        """Un ssh de mentira: anota sus argumentos y corre la orden aquí mismo."""
+        ssh = self.t / "ssh"
+        ssh.write_text('#!/bin/bash\necho "$@" >> {}\norden="${{@: -1}}"\n{}\n'.format(self.t / "llamadas", guion))
+        ssh.chmod(0o755)
+        self.alla = self.t / "alla"
+        self.cfg["pruebas_en"] = {"ssh": [str(ssh), "yo@otro"], "carpeta": str(self.alla), **mas}
+
+    def quedo_limpio(self):
+        self.assertEqual([p.name for p in self.alla.iterdir()], ["candado"])
+
+    def test_en_otro_equipo_une_y_rechaza_igual_que_aqui(self):
+        if self.sin_bwrap:
+            self.skipTest("sin bwrap")
+        self.otro_equipo()
+        self.assertEqual(self.integrar(self.rama(1, {"a.txt": "a\n"}))[0], "unido")
+        self.assertIn("en el otro equipo", self.avisos[0])
+        self.assertIn("bien", self.gh.pr[0]["body"])
+        self.assertEqual(self.integrar(self.rama(2, {"app.txt": "roto\n"}))[:2], ("pruebas", None))
+        self.assertEqual(len(self.gh.pr), 1)
+        self.quedo_limpio()
+        self.assertNotIn(CLAVE, (self.t / "llamadas").read_text())
+
+    def test_en_otro_equipo_sigue_aislado_y_no_viaja_git(self):
+        if self.sin_bwrap:
+            self.skipTest("sin bwrap")
+        self.otro_equipo('export SECRETO_DE_PRUEBA=x; exec sh -c "$orden"')
+        copia = self.t / "copia"
+        (copia / ".git").mkdir(parents=True)
+        (copia / "enlace").symlink_to("/no/existe")
+        (copia / "corre.sh").write_text("#!/bin/sh\n")
+        (copia / "corre.sh").chmod(0o755)
+        orden = ["python3", "-c", "import os,socket;assert 'SECRETO_DE_PRUEBA' not in os.environ;assert not os.path.exists({!r});"
+                 "assert not os.path.exists('.git') and os.path.islink('enlace') and os.access('corre.sh',os.X_OK);"
+                 "s=socket.socket();s.settimeout(3);assert s.connect_ex(('127.0.0.1',{}))".format(str(self.t), self.gh.server_port)]
+        pasan, salida = i.probar(self.cfg, copia, orden)
+        self.assertTrue(pasan, salida)
+
+    def test_lo_que_se_lleva_tapa_lo_de_alla(self):
+        if self.sin_bwrap:
+            self.skipTest("sin bwrap")
+        base = Path(tempfile.mkdtemp(dir=str(Path.home())))      # fuera de /tmp, que adentro es otro
+        self.addCleanup(shutil.rmtree, str(base), True)
+        (base / "lib").mkdir()
+        (base / "lib" / "ayuda.txt").write_text("de aqui")
+        # Allá, en la misma ruta, hay otra versión: el ssh de mentira la cambia después de que salió la de aquí.
+        self.otro_equipo('echo de alla > {}/lib/ayuda.txt; exec sh -c "$orden"'.format(base), llevar=[str(base / "lib")])
+        self.cfg["montar"] = [str(base)]
+        (self.t / "copia").mkdir()
+        pasan, salida = i.probar(self.cfg, self.t / "copia", ["cat", str(base / "lib" / "ayuda.txt")])
+        self.assertEqual((pasan, salida), (True, "de aqui"))
+        self.quedo_limpio()
+
+    def test_en_otro_equipo_se_acaba_el_tiempo(self):
+        if self.sin_bwrap:
+            self.skipTest("sin bwrap")
+        self.otro_equipo()
+        self.cfg["limite_pruebas_segundos"] = 1
+        (self.t / "copia").mkdir()
+        pasan, salida = i.probar(self.cfg, self.t / "copia", ["sleep", "61.7"])
+        self.assertFalse(pasan)
+        self.assertIn("tiempo permitido", salida)
+        self.quedo_limpio()
+        self.assertTrue(subprocess.run(["pgrep", "-f", "^sleep 61.7"], stdout=subprocess.PIPE).returncode)
+
+    def test_si_se_corta_la_conexion_alla_no_queda_nada(self):
+        if self.sin_bwrap:
+            self.skipTest("sin bwrap")
+        # Como ssh de verdad: la orden vive aparte y solo se entera porque se cierra su entrada.
+        self.otro_equipo('mkfifo {0}/tubo; setsid sh -c "$orden" < {0}/tubo & (sleep 2; kill -9 $$) & exec cat > {0}/tubo'.format(self.t))
+        (self.t / "copia").mkdir()
+        with self.assertRaises(i.Falla) as e:
+            i.probar(self.cfg, self.t / "copia", ["sleep", "62.7"])
+        self.assertNotIsInstance(e.exception, i.SinEquipo)      # ya habían empezado: cuenta como intento
+        for _ in range(50):
+            if not list(self.alla.glob("corrida-*")):
+                break
+            time.sleep(0.2)
+        self.quedo_limpio()
+        self.assertTrue(subprocess.run(["pgrep", "-f", "^sleep 62.7"], stdout=subprocess.PIPE).returncode)
+
+    def test_equipo_apagado_ocupado_o_incompleto_no_es_prueba_fallida(self):
+        (self.t / "copia").mkdir()
+        self.otro_equipo("echo 'No route to host' >&2; exit 255")
+        with self.assertRaisesRegex(i.SinEquipo, "No route"):
+            i.probar(self.cfg, self.t / "copia", ["true"])
+        self.otro_equipo()
+        self.cfg["montar"] = ["/no/existe"]
+        with self.assertRaisesRegex(i.SinEquipo, "/no/existe"):
+            i.probar(self.cfg, self.t / "copia", ["true"])
+        self.cfg["montar"] = []
+        with open(str(self.alla / "candado"), "w") as f:
+            i.fcntl.flock(f, i.fcntl.LOCK_EX)
+            with self.assertRaisesRegex(i.SinEquipo, "otra prueba"):
+                i.probar(self.cfg, self.t / "copia", ["true"])
+
+    def test_con_el_equipo_apagado_la_rama_espera_sin_gastar_intentos(self):
+        self.otro_equipo("exit 255")
+        self.cfg["repos"]["demo"]["pruebas"] = PRUEBA
+        s, x = i.Servicio(self.cfg), self.rama(1, {"a.txt": "a\n"})
+        dicho = []
+        s.registrar, s.panel = dicho.append, lambda metodo, ruta, cuerpo=None: [x] if metodo == "GET" else self.fail("no se avisa nada al panel")
+        for _ in range(i.Servicio.INTENTOS + 2):
+            s.visto.clear()
+            s.vuelta()
+        self.assertEqual(s.fallas, {})
+        self.assertEqual(len(dicho), i.Servicio.INTENTOS + 2)
+        self.assertEqual(self.gh.pedidos, [])
+
     def test_no_acepta_archivos_ni_claves_peligrosas(self):
         self.cfg["repos"]["demo"]["no_tocar"] = ["despliegue/"]
         for n, archivos in enumerate(({".github/workflows/x.yml": "x"}, {".env": "A=1"}, {"sub/.env.local": "A=1"}, {"llave.pem": "x"}, {".gitattributes": "x"},
@@ -202,7 +312,8 @@ class Integrar(unittest.TestCase):
         self.assertIn("salió con 3", self.avisos[0])
 
     def test_configuracion_mala(self):
-        for repo, mas in (({"github": "x"}, {}), ({"otra": 1}, {}), ({}, {"autor": {}}), ({}, {"github_comando_token": ["gh"]}), ({}, {"nada": 1})):
+        for repo, mas in (({"github": "x"}, {}), ({"otra": 1}, {}), ({}, {"autor": {}}), ({}, {"github_comando_token": ["gh"]}), ({}, {"nada": 1}), ({}, {"pruebas_en": {"ssh": ["ssh", "x"]}}),
+                          ({}, {"pruebas_en": {"ssh": "ssh x", "carpeta": "y"}}), ({}, {"pruebas_en": {"ssh": ["ssh", "x"], "carpeta": "y", "z": 1}})):
             with self.subTest((repo, mas)), self.assertRaises(SystemExit):
                 i.leer_config(self.escribe(repo, **mas))
 

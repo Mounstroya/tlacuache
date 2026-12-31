@@ -48,10 +48,32 @@ Necesitas el vigilante y el panel funcionando.
 | `github_comando_token` | En lugar del archivo, un comando que la imprime: `["gh", "auth", "token"]`. Necesita que el servicio corra con tu usuario. |
 | `autor` | Nombre y correo con que se firman los commits. |
 | `montar` | Rutas que las pruebas pueden leer, por ejemplo `/opt/agentes/taller`. |
+| `pruebas_en` | Correr las pruebas en otro equipo. Vacío: corren aquí. Ver abajo. |
 | `omitir` | Palabras: los renglones que las lleven no salen en el título ni en el texto del PR. |
 | `repos.X.pruebas` | El comando, como lista. **Vacío une todo lo que no choque.** |
 | `repos.X.no_tocar` | Archivos, patrones o carpetas (`"despliegue/"`) que un agente no puede cambiar. |
 | `repos.X.al_unir` | Un comando tuyo después de unir, por ejemplo para actualizar una vista previa. Corre con el usuario del servicio. |
+
+## Pruebas en otro equipo
+Si este equipo tiene cosas más importantes que hacer, las pruebas pueden correr en otro. La clave de GitHub, el historial y la unión se quedan aquí: solo viaja la carpeta ya armada, sin `.git`, y regresa el resultado.
+```json
+"pruebas_en": {
+  "ssh": ["ssh", "-i", "/ruta/de/la/llave", "usuario@equipo"],
+  "carpeta": "~/.cache/tlacuache-pruebas",
+  "limites": ["MemoryMax=4G", "CPUQuota=300%"],
+  "llevar": ["/opt/agentes/taller/lib"]
+}
+```
+- `ssh` es el comando completo y el equipo va al final. Entra sin contraseña y conoce la huella del equipo: conéctate una vez a mano.
+- `carpeta` es solo para esto. Lo que quede ahí de una prueba anterior se borra.
+- `limites` es opcional: propiedades de systemd para todo lo que abran las pruebas. Sin ellas solo se les baja la prioridad.
+- `llevar` es opcional: archivos o carpetas chicas de aquí que las pruebas deben ver iguales allá, encima de lo que haya en esa ruta. Sirve si los dos talleres no son la misma versión.
+
+Allá necesitas Linux con `python3`, `bubblewrap` y lo que pongas en `montar`, en las mismas rutas. El integrador no se instala: viaja con cada prueba, así el aislamiento es el mismo. Corre una prueba a la vez. Al terminar, al pasarse del tiempo o si se corta la conexión, se paran los procesos y se borra la copia.
+
+**Si ese equipo está apagado, las ramas esperan.** Se repite cada 5 minutos, sin gastar los cinco intentos y sin correr nada aquí. Si prefieres no esperar, vacía `pruebas_en` y reinicia el servicio. En cambio, si la conexión se corta con las pruebas ya empezadas, sí cuenta como intento.
+
+El servicio necesita leer la llave de ssh. Usa una que no sirva para nada más. `revisar` hace una prueba completa, de ida y vuelta.
 
 ## Antes de usarlo
 - Tus pruebas son la única puerta en el modo «unirlo». Si prueban poco, pasa casi cualquier cosa.
