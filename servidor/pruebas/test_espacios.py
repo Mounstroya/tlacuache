@@ -660,6 +660,18 @@ def test_una_rama_atorada_pausa_y_avisa(g):
     assert ver(g, eid)["estado"] == "pausa" and "integrador" in ver(g, eid)["situacion"]
 
 
+def test_una_fila_larga_que_avanza_no_pausa(g):
+    from app.db import ahora, guardar_ajuste
+    eid = encendido(g, equipo=["programador"], repo="demo", integrar="pr")
+    _rama(g, eid)
+    with g.base.escribir() as con:
+        con.execute("UPDATE integraciones SET creada=creada-7200")
+        guardar_ajuste(con, "integrador_visto", ahora() - 900)     # lleva 15 minutos probando otra rama
+    descansar(g, eid)
+    assert ronda(g) is None                                        # espera su turno
+    assert ver(g, eid)["estado"] == "encendido"
+
+
 def test_sin_pedirlo_nada_sale_y_la_version_no_cambia(g):
     eid = encendido(g, equipo=["programador"], repo="demo")
     assert ver(g, eid)["integrar"] == "no"

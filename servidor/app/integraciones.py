@@ -6,8 +6,8 @@ from .db import ahora, ajuste, guardar_ajuste, registrar
 MODOS = ("no", "pr", "unir")
 NOMBRES = {"pendiente": "por juntar", "abierto": "PR abierto", "unido": "unida", "cerrado": "PR cerrado sin unir", "choque": "chocó con otra rama",
            "pruebas": "fallan las pruebas", "rechazado": "no se aceptó", "sin_cambios": "sin cambios"}
-ESPERA = 3600            # con una rama sin juntar tanto tiempo, el espacio se pausa y avisa
-CALLADO = 300
+ESPERA = 3600            # si el integrador lleva tanto tiempo sin avanzar y hay ramas por juntar, el espacio se pausa y avisa
+CALLADO = 1800           # probar una rama puede tardar varios minutos
 LARGO = 4000
 
 
@@ -50,10 +50,13 @@ def espera(con, eid):
     f = con.execute("SELECT COUNT(*) cuantas, MIN(creada) desde FROM integraciones WHERE espacio_id=? AND estado='pendiente'", (eid,)).fetchone()
     if not f["cuantas"]:
         return None, False
-    callado = ahora() - (ajuste(con, "integrador_visto") or 0) > CALLADO
+    # Mientras prueba una rama no pregunta: también cuenta cuándo terminó la última. Una fila larga que avanza no es un atoro.
+    ultima = con.execute("SELECT MAX(actualizada) FROM integraciones WHERE estado<>'pendiente'").fetchone()[0]
+    visto = max(ajuste(con, "integrador_visto") or 0, ultima or 0)
+    callado = ahora() - visto > CALLADO
     ramas = "una rama" if f["cuantas"] == 1 else f"{f['cuantas']} ramas"
     return (f"Espera a que se junten {ramas} con lo demás." + (" El integrador no da señal: revisa que esté encendido." if callado else ""),
-            ahora() - f["desde"] > ESPERA)
+            ahora() - max(f["desde"], visto) > ESPERA)
 
 
 def de_espacio(con, eid, limite=40):
