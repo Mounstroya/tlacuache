@@ -6,6 +6,7 @@
   "entregas": "/var/lib/agentes-salida",
   "autor": {"nombre": "Tu nombre", "correo": "tu-correo@localhost"},
   "montar": [],
+  "pruebas_en": {},
   "omitir": [],
   "repos": {
     "mi-proyecto": {
