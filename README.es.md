@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/versi%C3%B3n-0.1-1f4e5f" alt="Versión 0.1">
   <img src="https://img.shields.io/badge/Python-3.8%2B-1f4e5f" alt="Python 3.8 o posterior">
   <img src="https://img.shields.io/badge/Linux-systemd-1f4e5f" alt="Linux con systemd">
+  <a href="https://www.buymeacoffee.com/mounstroya"><img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee"></a>
 </p>
 
 <p align="center">
@@ -229,6 +230,11 @@ python3 agentes/pruebas/test_definiciones.py
 python3 -m unittest discover -s integrador/pruebas
 ```
 Las del servidor corren en un contenedor: ver su README. Las que unen todo están en [pruebas_integracion](pruebas_integracion/README.md). Ninguna gasta tokens.
+
+## Apoya el proyecto
+Si Tlacuache te ahorró tiempo, puedes invitarme un café:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-mounstroya-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mounstroya)
 
 ## Crédito y licencia
 El vigilante deriva de [leftover](https://github.com/iampreetdave-max/leftover), de Preet Dave, con licencia MIT. El aviso original está en [vigilante/LICENSE.leftover](vigilante/LICENSE.leftover) y debe conservarse en las copias.
