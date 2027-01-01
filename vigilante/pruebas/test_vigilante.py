@@ -198,7 +198,7 @@ class ServidorFalso:
                 if self.path.endswith("/latido"):
                     yo.latidos += 1
                     yo.ultimo = cuerpo
-                    return self.responder({"parar": yo.parar, "motivo": "prueba", "corrida": yo.corrida})
+                    return self.responder({"parar": yo.parar, "motivo": "prueba", "corrida": yo.corrida, **yo.extra})
                 if self.path.endswith("/siguiente"):
                     yo.pedido = cuerpo
                     return self.responder(yo.tareas.pop(0) if yo.tareas else None)
@@ -208,6 +208,7 @@ class ServidorFalso:
                     return self.responder({}, 503)
                 self.responder({})
 
+        self.extra = {}
         self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), M)
         self.url = "http://127.0.0.1:{}".format(self.http.server_port)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
@@ -284,7 +285,7 @@ class Tareas(unittest.TestCase):
         self.srv.tareas.append(t)
         return self.v.datos / "trabajo" / str(t["id"])
 
-    def llamada(self):
+    def llamada(self, tid=7):
         return json.loads((self.bin / "llamada.json").read_text())
 
     def tipos(self):
@@ -385,6 +386,129 @@ class Tareas(unittest.TestCase):
             (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, a_fondo=malo)))
             with self.subTest(malo), self.assertRaises(configuracion.ErrorConfiguracion):
                 configuracion.cargar_topes(self.tmp / "topes.json")
+
+    LLAVE = "sk-ant-api03-" + "x" * 40
+
+    def con_creditos(self, semana=75, tope=(1, 2, 3), **guion):
+        """Plan en su tope, créditos permitidos en el equipo y encendidos en el panel."""
+        llave = self.tmp / "llave"
+        llave.write_text(self.LLAVE + "\n")
+        llave.chmod(0o600)
+        self.cfg["archivo_llave_api"] = str(llave)
+        (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, creditos=dict(zip(("usd_tarea", "usd_dia", "usd_total"), tope)))))
+        self.guion(**dict({"semana": semana, "ev_semana": semana, "api": "ANTHROPIC_API_KEY", "costo": 0.25}, **guion))
+        self.srv.extra = {"creditos": True}
+        self.v = self.nuevo()
+
+    def cuenta(self):
+        return self.v.creditos.resumen({"usd_tarea": 1, "usd_dia": 2, "usd_total": 3})
+
+    def test_creditos_entran_solo_cuando_el_plan_llega_a_su_tope(self):
+        self.con_creditos()
+        self.tarea()
+        self.assertTrue(self.v.paso())
+        ll = self.llamada()
+        self.assertEqual(ll["env"]["ANTHROPIC_API_KEY"], self.LLAVE)
+        self.assertEqual(ll["argv"][ll["argv"].index("--max-budget-usd") + 1], "1.0000")
+        self.assertNotIn(self.LLAVE, " ".join(ll["argv"]))
+        self.assertEqual((self.srv.eventos[-1]["tipo"], self.cuenta()["total"], self.v.pagando), ("fin", 0.25, False))
+        for f in self.v.datos.rglob("*"):       # ni en los registros ni en la cuenta
+            if f.is_file() and f.name != "llamada.json":
+                self.assertNotIn(self.LLAVE.encode(), f.read_bytes(), f)
+        self.con_creditos(semana=16, api="none")
+        self.tarea(id=8)
+        self.assertTrue(self.v.paso())
+        self.assertNotIn("ANTHROPIC_API_KEY", self.llamada(8)["env"])
+        self.assertNotIn("--max-budget-usd", self.llamada(8)["argv"])
+        self.assertEqual(self.cuenta()["total"], 0.25)
+
+    def test_sin_las_tres_cosas_no_se_gasta(self):
+        for quitar in ("interruptor", "llave", "permiso", "abierta"):
+            with self.subTest(quitar):
+                self.con_creditos()
+                if quitar == "interruptor":
+                    self.srv.extra = {}
+                    self.v = self.nuevo()
+                elif quitar == "llave":
+                    self.cfg["archivo_llave_api"] = None
+                    self.v = self.nuevo()
+                elif quitar == "permiso":
+                    (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+                else:
+                    (self.tmp / "llave").chmod(0o644)
+                self.tarea()
+                self.assertFalse(self.v.paso())
+                self.assertIn("Semana en 75%", self.v.situacion["motivo"])
+                self.assertFalse((self.bin / "llamada.json").exists())
+                self.srv.tareas.clear()
+
+    def test_creditos_con_lectura_dudosa_tampoco_arranca(self):
+        self.con_creditos(texto_usage="otra cosa")
+        self.tarea()
+        self.assertFalse(self.v.paso())
+        self.assertFalse((self.bin / "llamada.json").exists())
+
+    def test_creditos_respetan_el_dia_y_el_total(self):
+        self.con_creditos(tope=(1, 2, 2), costo=0.7)
+        for n, sigue in ((7, True), (8, True), (9, False)):     # al tercero ya no le cabe una tarea completa
+            self.tarea(id=n)
+            self.assertEqual(self.v.paso(), sigue)
+        self.assertEqual(self.cuenta()["total"], 1.4)
+
+    def test_si_no_se_sabe_el_costo_cuenta_el_tope(self):
+        self.con_creditos(costo=None)
+        self.tarea()
+        self.v.paso()
+        self.assertEqual(self.cuenta()["total"], 1)
+        self.v.creditos.apartar("8", {"usd_tarea": 1, "usd_dia": 5, "usd_total": 5})     # se cayó a media tarea
+        self.v.estado.update(en_curso="8", tareas={"8": {"sesion_id": None, "turnos": 0, "minutos": 0}})
+        self.assertEqual(self.cuenta()["total"], 2)
+        self.v.recuperar()
+        self.assertEqual((self.cuenta()["total"], self.v.creditos._leer()["apartado"]), (2, {}))
+
+    def test_la_llave_equivocada_es_grave_en_los_dos_sentidos(self):
+        for semana, api in ((75, "none"), (16, "ANTHROPIC_API_KEY")):
+            self.con_creditos(semana=semana, api=api)
+            self.tarea()
+            self.v.paso()
+            self.assertIn("apiKeySource", self.srv.eventos[-1]["error"])
+            self.v.estado["corridas"] = {}
+
+    def test_apagar_los_creditos_detiene_la_tarea(self):
+        self.con_creditos(modo="cuelga")
+        h = self.en_marcha(self.tarea())
+        self.assertTrue(self.v.pagando)
+        self.srv.extra = {}
+        h.join(15)
+        self.assertEqual(self.srv.eventos[-1]["tipo"], "pausa")
+        self.assertIn("apagaron los créditos", self.srv.eventos[-1]["error"])
+        self.assertEqual(self.cuenta()["total"], 1)
+
+    def test_el_plan_llega_al_tope_a_media_tarea_y_sigue_con_creditos(self):
+        self.con_creditos(semana=16, ev_semana=75, api="none", modo="cuelga")
+        carpeta = self.tarea()
+        self.assertTrue(self.v.paso())
+        self.assertEqual(self.srv.eventos[-1]["tipo"], "pausa")     # no cambia de cuenta a la mitad
+        self.assertEqual(self.cuenta()["total"], 0)
+        self.guion(semana=75, ev_semana=75, api="ANTHROPIC_API_KEY", costo=0.1)
+        self.v.medidor.leer()
+        self.tarea(sesion_id=SES)
+        self.assertTrue(self.v.paso())
+        ll = self.llamada()
+        self.assertNotIn("--resume", ll["argv"])
+        self.assertIn("ya estaba empezada", (self.v.datos / "privada" / "7" / "encargo.txt").read_text(encoding="utf-8"))
+        self.assertTrue((carpeta / "hijos").exists())       # conserva lo avanzado
+        self.assertEqual((self.srv.eventos[-1]["tipo"], self.cuenta()["total"]), ("fin", 0.1))
+
+    def test_topes_de_creditos_mal_escritos(self):
+        bien = {"usd_tarea": 1, "usd_dia": 2, "usd_total": 3}
+        for malo in (5, {}, dict(bien, usd_tarea=3), dict(bien, usd_dia=4), dict(bien, usd_tarea=0), dict(bien, usd_dia="2"),
+                     dict(bien, usd_total=float("inf")), dict(bien, otra=1), dict(bien, usd_tarea=True)):
+            (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, creditos=malo)))
+            with self.subTest(malo), self.assertRaises(configuracion.ErrorConfiguracion):
+                configuracion.cargar_topes(self.tmp / "topes.json")
+        (self.v.datos / "creditos.json").write_text("roto")     # sin la cuenta no se gasta
+        self.assertFalse(self.v.creditos.resumen(bien)["listo"])
 
     def test_carriles_abre_cierra_y_repone(self):
         (self.tmp / "topes.json").write_text(json.dumps(dict(TOPES, max_paralelo=2)))
@@ -625,8 +749,8 @@ class TareasAisladas(Tareas):
     aislamiento = "bwrap"
 
     # dentro de bwrap los PID son otros y claude no puede escribir junto al programa
-    def llamada(self):
-        return json.loads((self.v.datos / "trabajo" / "7" / "llamada.json").read_text())
+    def llamada(self, tid=7):
+        return json.loads((self.v.datos / "trabajo" / str(tid) / "llamada.json").read_text())
 
     def en_marcha(self, carpeta):
         h = super().en_marcha(carpeta)

@@ -65,7 +65,7 @@ fi
 umask 077
 mkdir -p "$BASE/programa/vigilante" "$BASE/programa/bin" "$AJUSTES" "$BASE/casa/datos" "$BASE/casa/claude" "$(dirname "$UNIDAD")"
 touch "$BASE/.tlacuache-relevo"
-for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py faltantes.py LICENSE.leftover; do
+for f in vigilante.py lanzar.py configuracion.py uso.py proceso.py cliente.py repos.py red.py puente.py limpieza.py relevos.py faltantes.py creditos.py LICENSE.leftover; do
   install -m 0644 "../$f" "$BASE/programa/vigilante/$f"
 done
 install -m 0755 relevo_usuario.sh "$BASE/programa/relevo.sh"

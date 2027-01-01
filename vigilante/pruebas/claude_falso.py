@@ -91,6 +91,6 @@ if G.get("trampa"):     # intenta que el git del vigilante ejecute código del a
         os.chmod(".git/hooks/" + n, 0o755)
     open(".git/config", "a").write('[core]\n\tfsmonitor = "touch \'{0}\'; false"\n[filter "x"]\n\tclean = "touch \'{0}\'; cat"\n'.format(marca))
     open(".gitattributes", "w").write("* filter=x\n")
-di(type="result", is_error=False, subtype="success", num_turns=G.get("turnos", 2), session_id=SES, usage={"input_tokens": 20, "output_tokens": 10},
+di(type="result", is_error=False, subtype="success", num_turns=G.get("turnos", 2), session_id=SES, usage={"input_tokens": 20, "output_tokens": 10}, total_cost_usd=G.get("costo"),
    result=G.get("respuesta", "Hecho con " + os.environ.get("AGENTES_TOKEN_TAREA", "") + "\nRESULTADO: listo\nPREGUNTAS: ninguna"))
 time.sleep(G.get("demora", 0))

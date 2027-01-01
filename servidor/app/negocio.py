@@ -134,6 +134,36 @@ def poner_a_fondo(con, horas):
     registrar(con, "panel", "a_fondo_encendido", str(hasta))
 
 
+# ---------------------------------------------------------------- créditos de la API
+
+def equipos_con_creditos(con):
+    """Los que los tienen permitidos en su archivo de topes: [{nombre, topes, listo, motivo, hoy, total}]."""
+    r = []
+    for eq in [0] + [x[0] for x in con.execute("SELECT id FROM equipos ORDER BY id")]:
+        with relevos.como(eq):
+            v = vigilante(con)
+        topes = (v.get("topes") or {}).get("creditos")
+        if topes:
+            r.append({"id": eq, "nombre": relevos.nombre(con, eq), "topes": topes, **(v.get("creditos") or {"listo": False})})
+    return r
+
+
+def poner_creditos(con, encender):
+    """Gastan dinero: los enciende la persona, y cada equipo solo obedece dentro de sus topes en dólares."""
+    if encender:
+        if not equipos_con_creditos(con):
+            raise ErrorNegocio("El archivo de topes del equipo no lo permite: agrega «creditos».", 409)
+        _exigir_sin_paro(con)
+    guardar_ajuste(con, "creditos", bool(encender))
+    registrar(con, "panel", "creditos_encendidos" if encender else "creditos_apagados")
+
+
+def paga_con_creditos(con):
+    """Si al equipo que pregunta le quedan créditos para seguir cuando el plan llega a su tope."""
+    v = vigilante(con)
+    return bool(ajuste(con, "creditos") and (v.get("topes") or {}).get("creditos") and (v.get("creditos") or {}).get("listo"))
+
+
 # ---------------------------------------------------------------- carriles
 
 def carriles_vivos(con):
@@ -185,7 +215,7 @@ def _a_las(cfg, momento):
     return f", a las {datetime.fromtimestamp(momento, ZoneInfo(cfg.zona_horaria)):%H:%M}" if momento else ""
 
 
-def motivo_para_no_iniciar(con, cfg, corrida_cfg):
+def motivo_para_no_iniciar(con, cfg, corrida_cfg, creditos=True):
     """None si se puede entregar una tarea. El vigilante revisa lo mismo por su cuenta."""
     v = vigilante(con)
     if not conectado(con, cfg):
@@ -205,9 +235,10 @@ def motivo_para_no_iniciar(con, cfg, corrida_cfg):
     semanal, cinco = porcentaje_semanal(uso), porcentaje_semanal({"semanal": uso.get("cinco_horas")})
     if semanal is None or cinco is None:
         return "La lectura del uso está incompleta."
-    if semanal >= 100 - lim["reserva_semanal"]:
+    creditos = creditos and paga_con_creditos(con)      # el plan llegó a su tope, pero se puede seguir pagando
+    if semanal >= 100 - lim["reserva_semanal"] and not creditos:
         return f"Se llegó a la reserva semanal de {lim['reserva_semanal']:g}%."
-    if cinco >= lim["tope_cinco_horas"] - MARGEN_ARRANQUE:
+    if cinco >= lim["tope_cinco_horas"] - MARGEN_ARRANQUE and not creditos:
         # Se empieza con margen para que la tarea no se corte a medias; la que ya corre sigue hasta el tope.
         return (f"Tu ventana de 5 horas pasó de {lim['tope_cinco_horas'] - MARGEN_ARRANQUE:g}%. "
                 f"Continúa sola cuando se reinicie{_a_las(cfg, uso['cinco_horas'].get('reinicia'))}.")
@@ -645,7 +676,8 @@ def recibir_latido(con, cfg, datos):
         guardar_ajuste(con, f"vigilante:{eq}" if eq else "vigilante", {
             "recibido": ahora(), "estado": estado_v, "motivo": motivo_v, "corrida_id": datos.get("corrida_id"),
             "tarea_id": datos.get("tarea_id"), "topes": datos.get("topes") or anterior.get("topes") or {},
-            "acepta": relevos.lo_que_acepta(con, datos.get("acepta")) if eq else datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso)})
+            "acepta": relevos.lo_que_acepta(con, datos.get("acepta")) if eq else datos.get("acepta"), "uso": uso or anterior.get("uso"), "uso_vigente": bool(uso),
+            "creditos": datos.get("creditos")})
     vivos = {*carriles_vivos(con), carril}
 
     # Tareas que el vigilante ya no tiene (por ejemplo, se reinició): se pausan para poder retomarlas.
@@ -706,7 +738,8 @@ def recibir_latido(con, cfg, datos):
         if mostrar and mostrar["estado"] in VIVAS and mostrar["carril"] != carril:
             mostrar = None      # ya es de otro
     f, mover = a_fondo(con), None if suyo else relevos.para_principal(con)
-    extra = {**({"a_fondo": f["hasta"]} if f else {}), **({"relevos": mover} if mover else {})}
+    extra = {**({"a_fondo": f["hasta"]} if f else {}), **({"relevos": mover} if mover else {}),
+             **({"creditos": True} if ajuste(con, "creditos") else {})}
     if not mostrar:
         return {"parar": parar, "motivo": motivo, "corrida": None, **extra}
     conf = j(mostrar["config"])
@@ -1134,7 +1167,7 @@ def catalogo(con):
 def sobrante(con, cfg):
     """Modos Aviso y Automático: qué ofrecer cuando sobra uso cerca del reinicio semanal, o None. Solo lee: no aprueba ni inicia."""
     v = vigilante(con)
-    if ajuste(con, "modo") == "manual" or paro(con)["activo"] or motivo_para_no_iniciar(con, cfg, {}) \
+    if ajuste(con, "modo") == "manual" or paro(con)["activo"] or motivo_para_no_iniciar(con, cfg, {}, creditos=False) \
             or con.execute(f"SELECT 1 FROM corridas WHERE ({ACTIVA}) OR ({EN_FILA})").fetchone() \
             or con.execute("SELECT 1 FROM tareas WHERE estado='corriendo'").fetchone():
         return None
@@ -1189,6 +1222,7 @@ def resumen(con, cfg):
             f"SELECT c.id, c.objetivo, c.espacio_id, c.carril, t.agente, t.titulo FROM corridas c LEFT JOIN tareas t ON t.corrida_id=c.id AND t.estado='corriendo' "
             f"WHERE c.{ACTIVA.replace('activada', 'c.activada')} AND c.id<>? ORDER BY c.id", (actual["id"] if actual else 0,))],
         "carriles": len(carriles_vivos(con)), "a_fondo": a_fondo(con), "a_fondo_permitido": bool(topes.get("a_fondo")),
+        "creditos": {"encendidos": bool(ajuste(con, "creditos")), "equipos": equipos_con_creditos(con)},
         "margen_arranque": MARGEN_ARRANQUE,
         "fila": [ver_corrida(con, c, False) for c in con.execute(
             f"SELECT * FROM corridas WHERE {EN_FILA} ORDER BY aprobada, id")],

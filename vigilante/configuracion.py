@@ -19,6 +19,7 @@ RED_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 PREDETERMINADOS = {
     "servidor_url": None, "archivo_token": None, "archivo_topes": None, "carpeta_datos": None, "carpeta_salida": None,
+    "archivo_llave_api": None,
     "claude": "claude", "carpeta_claude": None, "aislamiento": "bwrap", "modo_pruebas": False,
     "modelos": ["haiku", "sonnet", "opus"], "modelo": "sonnet",
     "herramientas": ["Read", "Glob", "Grep", "Edit", "Write"],
@@ -96,6 +97,10 @@ def cargar_config(ruta):
         if not isinstance(cfg[clave], str) or not cfg[clave]:
             raise ErrorConfiguracion("Falta «{}»".format(clave))
         cfg[clave] = str((ruta.parent / os.path.expanduser(cfg[clave])).resolve())
+    if cfg["archivo_llave_api"] is not None:
+        if not isinstance(cfg["archivo_llave_api"], str) or not cfg["archivo_llave_api"]:
+            raise ErrorConfiguracion("«archivo_llave_api» lleva la ruta de un archivo")
+        cfg["archivo_llave_api"] = str((ruta.parent / os.path.expanduser(cfg["archivo_llave_api"])).resolve())
     if cfg["carpeta_salida"] is not None and not os.path.isabs(str(cfg["carpeta_salida"])):
         raise ErrorConfiguracion("«carpeta_salida» lleva una ruta absoluta")
     if cfg["carpeta_claude"]:
@@ -196,7 +201,7 @@ def cargar_topes(ruta):
     """Los topes duros deben estar completos: si falta uno, no se arranca."""
     dato = leer_json(ruta)
     esperadas = set(REGLAS_TOPES) | {"automatico_permitido"}
-    if set(dato) - {"a_fondo"} != esperadas:
+    if set(dato) - {"a_fondo", "creditos"} != esperadas:
         raise ErrorConfiguracion("El archivo de topes debe tener exactamente: " + ", ".join(sorted(esperadas)))
     for k in REGLAS_TOPES:
         _numero(k, dato[k])
@@ -206,6 +211,12 @@ def cargar_topes(ruta):
     if f is not None and (not isinstance(f, dict) or set(f) != {"reserva_semanal", "tope_cinco_horas"}
                           or not 1 <= _numero("reserva_semanal", f["reserva_semanal"]) or not _numero("tope_cinco_horas", f["tope_cinco_horas"]) <= 99):
         raise ErrorConfiguracion("«a_fondo» lleva reserva_semanal (1 o más) y tope_cinco_horas (99 o menos)")
+    c = dato.get("creditos")
+    if c is not None:
+        if not isinstance(c, dict) or set(c) != {"usd_tarea", "usd_dia", "usd_total"} or not all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in c.values()) \
+                or not 0.05 <= c["usd_tarea"] <= c["usd_dia"] <= c["usd_total"] <= 100000:
+            raise ErrorConfiguracion("«creditos» lleva usd_tarea, usd_dia y usd_total, de menor a mayor")
     return dato
 
 
