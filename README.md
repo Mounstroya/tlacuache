@@ -129,6 +129,27 @@ How far it goes is set by `/etc/agentes/topes.json`. Without this part, the butt
 ```
 The limits per task, the STOP and the ban on paid extra usage stay the same, and a team that finds nothing useful to do rests.
 
+## API credits: keep going when the plan reaches its limit
+Optional and **off by default, because it spends money**. If you have credits in the [Anthropic console](https://platform.claude.com), agents can use them when your plan reaches the weekly reserve or the 5-hour limit. The plan always goes first. Each computer where you want to use them needs three things:
+
+1. Your dollar limits, in `/etc/agentes/topes.json`:
+   ```json
+   "creditos": {"usd_tarea": 1, "usd_dia": 5, "usd_total": 50}
+   ```
+   They are the limits per task, per day and in total.
+2. An API key, in a file only the watcher can read. Paste it when asked; it is not shown as you type:
+   ```sh
+   sudo install -o root -g agentes -m 0640 /dev/null /etc/agentes/llave_api
+   sudo sh -c 'stty -echo; head -n 1 > /etc/agentes/llave_api; stty echo'
+   ```
+   In `/etc/agentes/config.local.json` add `"archivo_llave_api": "/etc/agentes/llave_api"` and restart with `sudo systemctl restart agentes-vigilante`.
+3. The **Usar mis créditos** button, on the home screen. It asks for your password.
+
+- Each task sets aside its full limit before it starts, and its real cost is recorded when it ends. If the cost is unknown, the full limit counts. If a full task does not fit in the day or the total, it does not start.
+- Claude Code checks the limit between responses, so a task can go slightly over. Set a spending limit in the console too.
+- Limits are per computer: with two, twice as much can be spent.
+- The key does not go to the panel, the logs or the agent's commands. A doubtful plan reading, STOP and the other limits still stop everything.
+
 ## Automatic mode
 With it, proposed runs start on their own, within the same limits. You turn it on in Ajustes (Settings) with your password; it also requires `automatico_permitido`, and it turns off with one tap. Loosening a limit, permissions an agent asks for and turning on a space still need your answer.
 
@@ -139,7 +160,7 @@ With it, proposed runs start on their own, within the same limits. You turn it o
 |---|---|
 | Weekly reserve of 30% and a cap of 80% of the 5-hour window, to begin with | Usage is read every so often: it can go slightly over before stopping |
 | If the reading fails, is old or changes format, it does not start | It depends on `/usage` and Claude Code events, which may change in an update |
-| It stops if it detects extra credit or an API key | It detects this when Claude Code reports it. Also turn off extra usage in your account |
+| It stops if it detects extra credit, or an API key you did not set up | It detects this when Claude Code reports it. Also turn off extra usage in your account |
 | Hard limits in a file on the machine, outside the panel | Anyone with root on the machine can change them |
 | A user without sudo or Docker, and each task inside `bwrap` | The network is not cut off: Claude needs it for the API and the MCP. The agent can read whatever is in its copy of the repo |
 | A copy of the repo without a remote; delivery on a branch | The copy includes the history: if there are keys in it, the agent could see them |

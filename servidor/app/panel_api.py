@@ -92,6 +92,11 @@ class AFondo(BaseModel):
     clave: str | None = Field(None, max_length=500)
 
 
+class Creditos(BaseModel):
+    encender: bool
+    clave: str | None = Field(None, max_length=500)
+
+
 class Varias(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
 
@@ -317,6 +322,16 @@ def poner_a_fondo(datos: AFondo, request: Request):
     s = request.app.state
     with s.base.escribir() as con:
         n.poner_a_fondo(con, datos.horas)
+        return n.resumen(con, s.cfg)
+
+
+@rutas.post("/creditos")
+def poner_creditos(datos: Creditos, request: Request):
+    if datos.encender:      # gasta dinero: lo decide la persona. Apagarlo no pide nada
+        confirmar_clave(request, datos.clave)
+    s = request.app.state
+    with s.base.escribir() as con:
+        n.poner_creditos(con, datos.encender)
         return n.resumen(con, s.cfg)
 
 

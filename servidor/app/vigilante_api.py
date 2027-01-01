@@ -43,6 +43,20 @@ class AFondo(BaseModel):
     tope_cinco_horas: float = Field(ge=0, le=99)
 
 
+class TopesCreditos(BaseModel):
+    usd_tarea: float = Field(gt=0)
+    usd_dia: float = Field(gt=0)
+    usd_total: float = Field(gt=0)
+
+
+class Creditos(BaseModel):
+    """Cómo van los créditos de la API en ese equipo. La llave no se manda nunca."""
+    listo: bool = False
+    motivo: str | None = Field(None, max_length=300)
+    hoy: float | None = Field(None, ge=0)
+    total: float | None = Field(None, ge=0)
+
+
 class Topes(BaseModel):
     reserva_semanal: float = Field(30, ge=0, le=100)
     tope_cinco_horas: float = Field(80, ge=0, le=100)
@@ -52,6 +66,7 @@ class Topes(BaseModel):
     automatico_permitido: bool = False
     lectura_max_segundos: float = Field(300, gt=0)
     a_fondo: AFondo | None = None
+    creditos: TopesCreditos | None = None
 
 
 def _textos(maximo):
@@ -80,6 +95,7 @@ class Latido(BaseModel):
     motivo: str | None = None
     topes: Topes | None = None
     acepta: Acepta | None = None  # None: un vigilante anterior, que no lo informa
+    creditos: Creditos | None = None  # None: ese equipo no los tiene permitidos
 
 
 class Siguiente(BaseModel):

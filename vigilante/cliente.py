@@ -198,6 +198,11 @@ class Latido(threading.Thread):
         with self.candado:
             return (self.respuesta or {}).get("a_fondo")
 
+    def creditos(self):
+        """Si la persona tiene encendidos en el panel los créditos de la API."""
+        with self.candado:
+            return (self.respuesta or {}).get("creditos") is True
+
     def impedimento(self):
         with self.candado:
             if self.fallas >= FALLAS_MAX:

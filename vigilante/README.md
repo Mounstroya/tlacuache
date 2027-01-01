@@ -63,7 +63,8 @@ Para detener todo: crear `STOP` en la carpeta de datos. Mientras exista, no arra
 - **Topes:** gana lo más estricto entre `topes.json`, la corrida y la tarea. Sin excepción por reinicio cercano.
 - **Pausa** (se puede retomar): tope de uso, lectura dudosa, `STOP`, `parar`, 3 latidos fallidos, 45 s sin un latido completo, otra corrida activa, poco disco o cierre del servicio. A las 6 pausas por uso o lectura, la tarea falla.
 - **Falla:** error de Claude o interno, tiempo o turnos agotados, tarea no permitida, salida que no se puede registrar, o dos caídas del vigilante con la misma tarea. Dos seguidas bloquean la corrida.
-- **Grave** (bloquea de inmediato): crédito extra, clave de API, o herramientas, permisos o MCP distintos de lo pedido.
+- **Grave** (bloquea de inmediato): crédito extra, una clave de API que no toca, la sesión del plan cuando la tarea iba con créditos, o herramientas, permisos o MCP distintos de lo pedido.
+- **Créditos de la API** (`creditos.py`, apagados de inicio): solo si el plan llegó a su tope, el equipo los permite en `topes.json`, hay llave y el panel los tiene encendidos. La cuenta está en `creditos.json`, en la carpeta de datos; si no se puede leer, no se gasta. Una tarea no cambia de fuente a la mitad: se pausa y sigue con otra sesión sobre los mismos archivos.
 - **Estado en el panel:** `bloqueado` solo por dos fallas o algo grave. Un tope, una lectura dudosa o `STOP` dejan `libre` con motivo, y la corrida sigue.
 - Una corrida bloqueada se libera deteniéndola y volviéndola a aprobar en el panel.
 - **Paro:** SIGINT a claude, 60 s de espera y SIGKILL al grupo y a los hijos que se hayan salido de él.

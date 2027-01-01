@@ -20,6 +20,8 @@ Estados de tarea: pendiente, corriendo, pausada, terminada, fallida, cancelada.
 `{reserva_semanal:30, tope_cinco_horas:80, max_turnos:60, max_minutos:45, max_paralelo:1, automatico_permitido:false, lectura_max_segundos:300}`
 Se aplica lo más estricto entre topes.json y la corrida. El servidor los muestra pero no puede cambiarlos.
 
+Opcional: `creditos:{usd_tarea, usd_dia, usd_total}` permite pagar con la API cuando el plan llega a su tope. El latido lleva entonces `creditos:{listo, motivo, hoy, total}` y la respuesta, `creditos:true` si la persona los encendió en el panel. La llave vive solo en el equipo.
+
 ## MCP (Streamable HTTP en el servidor)
 - `/mcp/admin` con TOKEN_ADMIN: estado, proponer_corrida, repetir_corrida, configurar (agentes, perfiles, horarios, repos, modo) en dos pasos `previsualizar` → `aplicar(codigo)`, resultados, historial, calificar, detener. Bajar límites sí; subirlos, activar Automático y aprobar corridas requieren confirmación en el panel.
 - `/mcp/agente` con token_agente: ver_mi_tarea, reportar_avance, entregar, dejar_nota, leer_notas, pedir_aprobacion. Nada más. Tope de notas por corrida.

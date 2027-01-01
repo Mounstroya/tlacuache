@@ -125,6 +125,26 @@ Hasta dónde llega lo pone `/etc/agentes/topes.json`. Sin esta parte, el botón 
 ```
 Los topes por tarea, el STOP y la prohibición de uso extra de pago siguen igual, y un equipo que no encuentra nada útil descansa.
 
+## Créditos de la API: seguir cuando el plan llega a su tope
+Opcional y **apagado de inicio, porque gasta dinero**. Si tienes créditos en la [consola de Anthropic](https://platform.claude.com), los agentes pueden usarlos cuando tu plan llega a la reserva semanal o al tope de 5 horas. Primero siempre va el plan. Hacen falta tres cosas en cada computadora donde quieras usarlos:
+
+1. Tus topes en dólares, en `/etc/agentes/topes.json`:
+   ```json
+   "creditos": {"usd_tarea": 1, "usd_dia": 5, "usd_total": 50}
+   ```
+2. Una llave de la API, en un archivo que solo lea el vigilante. Pégala cuando la pida; no se ve al escribirla:
+   ```sh
+   sudo install -o root -g agentes -m 0640 /dev/null /etc/agentes/llave_api
+   sudo sh -c 'stty -echo; head -n 1 > /etc/agentes/llave_api; stty echo'
+   ```
+   En `/etc/agentes/config.local.json` agrega `"archivo_llave_api": "/etc/agentes/llave_api"` y reinicia con `sudo systemctl restart agentes-vigilante`.
+3. El botón **Usar mis créditos**, en Inicio. Pide tu contraseña.
+
+- Antes de cada tarea se aparta su tope completo y al terminar se anota lo que costó. Si no se sabe, cuenta el tope. Si no cabe una tarea completa en el día o en el total, no empieza.
+- Claude Code revisa el tope entre una respuesta y otra: una tarea puede pasarse un poco. Pon también un límite de gasto en la consola.
+- Los topes son de cada computadora: con dos, puede gastarse el doble.
+- La llave no va al panel, a los registros ni a los comandos del agente. Una lectura dudosa del plan, el STOP y los demás topes detienen igual.
+
 ## Modo Automático
 Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se enciende en Ajustes con tu contraseña, también requiere `automatico_permitido` y se apaga con un toque. Aflojar un límite, los permisos que pida un agente y encender un espacio se siguen preguntando.
 
@@ -135,7 +155,7 @@ Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se e
 |---|---|
 | Reserva semanal de 30% y tope de 80% en 5 horas, de inicio | La lectura llega cada cierto tiempo: puede pasarse un poco antes de cortar |
 | Si la lectura falla, es vieja o cambia de formato, no arranca | Depende de `/usage` y de eventos de Claude Code que pueden cambiar en una actualización |
-| Se detiene si detecta crédito extra o una clave de API | Lo detecta cuando Claude Code lo informa. Apaga también el uso extra en tu cuenta |
+| Se detiene si detecta crédito extra, o una clave de API que tú no pusiste | Lo detecta cuando Claude Code lo informa. Apaga también el uso extra en tu cuenta |
 | Topes duros en un archivo del equipo, fuera del panel | Quien tenga root en el equipo puede cambiarlos |
 | Usuario sin sudo ni Docker, y cada tarea dentro de `bwrap` | La red no está cortada: Claude la necesita para la API y el MCP. El agente puede leer lo que haya en su copia del repo |
 | Copia del repo sin remoto; entrega en una rama | La copia incluye el historial: si ahí hay claves, el agente podría verlas |

@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import red
 
 VAR_TOKEN = "AGENTES_TOKEN_TAREA"
+VAR_LLAVE = "ANTHROPIC_API_KEY"     # solo la reciben las tareas que se pagan con créditos
 MCP = "agentes"
 MCP_HERRAMIENTAS = ("ver_mi_tarea", "reportar_avance", "entregar", "dejar_nota", "leer_notas", "pedir_aprobacion")
 # Lista de lo que SÍ pasa: así no se cuela ninguna clave de API, URL base ni variable de otro proveedor.
@@ -151,14 +152,15 @@ def ajustes_claude(cfg, herramientas):
             "enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
             "autoAllowBashIfSandboxed": False, "excludedCommands": [],
             "network": {"allowedDomains": cfg["dominios_comandos"], "strictAllowlist": True},
-            "credentials": {"envVars": [{"name": VAR_TOKEN, "mode": "deny"}]}}
+            "credentials": {"envVars": [{"name": n, "mode": "deny"} for n in (VAR_TOKEN, VAR_LLAVE)]}}
         if cfg["carpeta_claude"]:
             a["sandbox"]["credentials"]["files"] = [
                 {"path": os.path.join(cfg["carpeta_claude"], ".credentials.json"), "mode": "deny"}]
     return a
 
 
-def preparar_orden(cfg, privada, trabajo, herramientas, modelo, max_turnos, sesion_id, reglas, sockets=None, montar=()):
+def preparar_orden(cfg, privada, trabajo, herramientas, modelo, max_turnos, sesion_id, reglas, sockets=None, montar=(),
+                   tope_usd=None):
     """Escribe los archivos privados de la tarea y devuelve la orden completa.
 
     El token no va en ningún argumento ni archivo: mcp.json lo toma de una variable de entorno.
@@ -180,6 +182,8 @@ def preparar_orden(cfg, privada, trabajo, herramientas, modelo, max_turnos, sesi
              "--append-system-prompt-file", str(Path(privada, "reglas.txt")),
              "--tools", ",".join(herramientas),
              "--allowedTools", ",".join(reglas_permiso(herramientas, cfg["comandos"]))]
+    if tope_usd is not None:
+        orden += ["--max-budget-usd", "{:.4f}".format(tope_usd)]
     if sesion_id:
         orden += ["--resume", sesion_id]
     return aislar(cfg, orden, str(trabajo), escritura=[str(trabajo)] + (
@@ -296,10 +300,11 @@ UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z", re.I)
 class Flujo:
     """Acumula lo que dice el stream-json de una tarea."""
 
-    def __init__(self, herramientas, exige_sandbox):
+    def __init__(self, herramientas, exige_sandbox, con_creditos=False):
         self.permitidas = set(herramientas) | {"mcp__{}__{}".format(MCP, h) for h in MCP_HERRAMIENTAS} | {
             "EndConversation"}
-        self.exige_sandbox = exige_sandbox
+        self.exige_sandbox, self.con_creditos = exige_sandbox, con_creditos
+        self.costo = None       # dólares, según Claude Code; None si no lo dijo
         self.sesion_id = self.version = self.resultado = self.subtipo = None
         self.iniciado = self.es_error = False
         self.alarma = None      # motivo grave: se detiene la corrida
@@ -329,6 +334,8 @@ class Flujo:
             self.resultado = o.get("result") if isinstance(o.get("result"), str) else ""
             self.es_error, self.subtipo = o.get("is_error") is not False, o.get("subtype")
             self._final = self._tokens(o.get("usage"))
+            c = o.get("total_cost_usd")
+            self.costo = c if isinstance(c, (int, float)) and not isinstance(c, bool) and 0 <= c < 1e6 else None
             self._turnos_final = o.get("num_turns") if isinstance(o.get("num_turns"), int) else None
 
     def _inicio(self, o):
@@ -339,7 +346,9 @@ class Flujo:
         servidores = o.get("mcp_servers") if isinstance(o.get("mcp_servers"), list) else []
         estado = {s.get("name"): s.get("status") for s in servidores if isinstance(s, dict)}
         sobran = set(o.get("tools") or []) - self.permitidas
-        if o.get("apiKeySource") != "none":
+        if self.con_creditos and o.get("apiKeySource") != VAR_LLAVE:
+            self.alarma = "Claude no usa la llave de la API (apiKeySource: {})".format(o.get("apiKeySource"))
+        elif not self.con_creditos and o.get("apiKeySource") != "none":
             self.alarma = "Claude no usa la suscripción (apiKeySource: {})".format(o.get("apiKeySource"))
         elif o.get("permissionMode") != "dontAsk":
             self.alarma = "Modo de permisos inesperado: {}".format(o.get("permissionMode"))
