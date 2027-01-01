@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/version-0.1-1f4e5f" alt="Version 0.1">
   <img src="https://img.shields.io/badge/Python-3.8%2B-1f4e5f" alt="Python 3.8 or later">
   <img src="https://img.shields.io/badge/Linux-systemd-1f4e5f" alt="Linux with systemd">
+  <a href="https://www.buymeacoffee.com/mounstroya"><img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee"></a>
 </p>
 
 <p align="center">
@@ -235,6 +236,11 @@ python3 agentes/pruebas/test_definiciones.py
 python3 -m unittest discover -s integrador/pruebas
 ```
 The server tests run in a container: see its README. The ones that join everything are in [pruebas_integracion](pruebas_integracion/README.md). None of them spends tokens.
+
+## Support
+If this project saved you some time, you can buy me a coffee:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-mounstroya-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mounstroya)
 
 ## Credits and license
 The watcher derives from [leftover](https://github.com/iampreetdave-max/leftover), by Preet Dave, under the MIT license. The original notice is in [vigilante/LICENSE.leftover](vigilante/LICENSE.leftover) and must be kept in copies.
