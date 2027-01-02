@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
+import { AjustesCreditos } from './Creditos.jsx'
 import { formato } from './fechas.js'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Vacio, colorAgente, duracion, fecha, leerZona, numero, plural, useAccion } from './util.jsx'
 
@@ -189,7 +190,7 @@ function Agentes({ lista }) {
   )
 }
 
-export default function Uso() {
+export default function Uso({ r, recargar }) {
   const [g, setG] = useState(null)
   const { error, correr } = useAccion()
   const traer = () => correr(async () => setG(await api('GET', '/graficas')))
@@ -206,6 +207,7 @@ export default function Uso() {
       {g && <div className="graficas">
         <Bloque titulo="Tu semana"><Semana s={g.semana} /></Bloque>
         <Bloque titulo="Ventana de 5 horas"><Cinco s={g.cinco_horas} ahora={g.ahora} /></Bloque>
+        {r && <Bloque titulo="Créditos de la API"><AjustesCreditos r={r} recargar={recargar} /></Bloque>}
         <Bloque titulo="Quién lo gastó"><PorDia lista={g.dias} desde={g.desde} /></Bloque>
         <Bloque titulo="Qué agente te sirve más"><Agentes lista={g.agentes} /></Bloque>
       </div>}

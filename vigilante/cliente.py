@@ -148,9 +148,10 @@ class Buzon:
 class Latido(threading.Thread):
     """Late cada 10 s en su propio hilo, aunque la tarea esté ocupada."""
 
-    def __init__(self, cliente, armar, buzon, registrar, cada=10):
+    def __init__(self, cliente, armar, buzon, registrar, cada=10, al_recibir_llave=None):
         super().__init__(daemon=True)
         self.cliente, self.armar, self.buzon, self.registrar, self.cada = cliente, armar, buzon, registrar, cada
+        self.al_recibir_llave = al_recibir_llave
         self.candado, self.fin = threading.Lock(), threading.Event()
         self.fallas, self.respuesta, self.ultimo_bien = 0, None, None
         # Un servidor que contesta a cuentagotas no suma fallas: también caduca la última respuesta.
@@ -170,8 +171,14 @@ class Latido(threading.Thread):
             if n <= FALLAS_MAX:
                 self.registrar("Latido fallido {} de {}: {}".format(n, FALLAS_MAX, e))
             return False
+        llave = r.pop("llave_api", None)        # no se queda en la respuesta guardada
         with self.candado:
             self.fallas, self.respuesta, self.ultimo_bien = 0, r, time.monotonic()
+        if llave is not None and self.al_recibir_llave:
+            try:
+                self.al_recibir_llave(llave)
+            except Exception as e:      # el hilo no debe morir; del error solo se dice el tipo
+                self.registrar("No se pudo guardar la llave de la API: {}".format(type(e).__name__))
         return True
 
     def vaciar(self):

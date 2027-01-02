@@ -141,7 +141,7 @@ function Panel({ onSalir }) {
         {r && pestana === 'inicio' && <Inicio r={r} recargar={cargar} />}
         {r && pestana === 'bandeja' && <Bandeja r={r} recargar={cargar} />}
         {pestana === 'espacios' && <Espacios ruta={ruta[1]} parte={ruta[2]} r={r} recargar={cargar} />}
-        {pestana === 'uso' && <Uso />}
+        {pestana === 'uso' && <Uso r={r} recargar={cargar} />}
         {pestana === 'nueva' && <Nueva recargar={cargar} automatico={automatico} />}
         {pestana === 'historial' && <Historial />}
         {pestana === 'corrida' && <Detalle id={ruta[1]} key={ruta[1]} recargar={cargar} parado={parado} r={r} />}

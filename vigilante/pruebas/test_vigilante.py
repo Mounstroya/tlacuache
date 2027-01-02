@@ -500,6 +500,26 @@ class Tareas(unittest.TestCase):
         self.assertTrue((carpeta / "hijos").exists())       # conserva lo avanzado
         self.assertEqual((self.srv.eventos[-1]["tipo"], self.cuenta()["total"]), ("fin", 0.1))
 
+    def test_la_llave_que_llega_del_panel(self):
+        self.con_creditos()
+        nueva, puesta = "sk-ant-api03-" + "y" * 40 + "WXYZ", self.v.datos / "llave_api"
+        self.srv.extra = {"creditos": True, "llave_api": "mal"}
+        n = self.srv.latidos
+        self.esperar(lambda: self.srv.latidos > n + 1)
+        self.assertFalse(puesta.exists())
+        self.srv.extra = {"creditos": True, "llave_api": nueva}
+        self.esperar(lambda: (self.srv.ultimo.get("creditos") or {}).get("llave") == "WXYZ")
+        self.srv.extra = {"creditos": True}
+        self.assertEqual((puesta.stat().st_mode & 0o777, self.v.creditos.llave()), (0o600, nueva))
+        self.assertNotIn(nueva, json.dumps(self.srv.ultimo) + json.dumps(self.v.latido.respuesta) + (self.v.datos / "vigilante.log").read_text())
+        self.tarea()
+        self.assertTrue(self.v.paso())
+        self.assertEqual(self.llamada()["env"]["ANTHROPIC_API_KEY"], nueva)
+        puesta.unlink()     # sin topes en dólares, este equipo no acepta llaves
+        (self.tmp / "topes.json").write_text(json.dumps(TOPES))
+        self.v.recibir_llave(nueva)
+        self.assertFalse(puesta.exists())
+
     def test_topes_de_creditos_mal_escritos(self):
         bien = {"usd_tarea": 1, "usd_dia": 2, "usd_total": 3}
         for malo in (5, {}, dict(bien, usd_tarea=3), dict(bien, usd_dia=4), dict(bien, usd_tarea=0), dict(bien, usd_dia="2"),

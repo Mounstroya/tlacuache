@@ -158,6 +158,14 @@ def poner_creditos(con, encender):
     registrar(con, "panel", "creditos_encendidos" if encender else "creditos_apagados")
 
 
+def anotar_llave(con, equipo):
+    """La persona puso una llave de la API para ese equipo. Aquí solo queda que pasó, nunca la llave."""
+    e = next((x for x in equipos_con_creditos(con) if x["id"] == equipo), None)
+    if not e:
+        raise ErrorNegocio("El archivo de topes del equipo no lo permite: agrega «creditos».", 409)
+    registrar(con, "panel", "llave_api_enviada", e["nombre"])
+
+
 def paga_con_creditos(con):
     """Si al equipo que pregunta le quedan créditos para seguir cuando el plan llega a su tope."""
     v = vigilante(con)

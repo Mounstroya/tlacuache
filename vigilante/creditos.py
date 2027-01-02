@@ -1,7 +1,8 @@
 """Créditos de la API de Claude: una segunda fuente, de pago, para cuando el plan llega a su tope.
 
 Apagado de inicio. Hacen falta tres cosas: los topes en dólares en topes.json, la llave en un archivo de este equipo y el
-interruptor del panel. La llave nunca sale de aquí: no va al panel, a los argumentos ni a los registros.
+interruptor del panel. La llave puede ponerse a mano en ese archivo o llegar una vez desde el panel; de aquí no sale: al panel
+solo se le dicen sus últimos 4 caracteres, y no va a los argumentos ni a los registros.
 """
 import fcntl
 import json
@@ -22,7 +23,7 @@ MINIMO = 0.01
 
 def leer_llave(ruta):
     if not ruta:
-        raise ErrorConfiguracion("Falta «archivo_llave_api» en la configuración")
+        raise ErrorConfiguracion("Falta la llave de la API: pégala en Ajustes, en «Créditos de la API»")
     try:
         if os.stat(ruta).st_mode & (stat.S_IRWXO | stat.S_IWGRP):
             raise ErrorConfiguracion("El archivo de la llave de la API lo pueden leer o cambiar otros usuarios")
@@ -40,7 +41,23 @@ class Creditos:
 
     def __init__(self, cfg):
         self.archivo_llave = cfg.get("archivo_llave_api")
+        self.del_panel = Path(cfg["carpeta_datos"], "llave_api")
         self.ruta = Path(cfg["carpeta_datos"], "creditos.json")
+
+    def llave(self):
+        """La que se puso desde el panel o, si no hay, la del archivo de la configuración."""
+        return leer_llave(str(self.del_panel) if self.del_panel.exists() else self.archivo_llave)
+
+    def guardar_llave(self, llave):
+        """La que mandó la persona desde el panel. True si se guardó."""
+        if not isinstance(llave, str) or not LLAVE.match(llave):
+            return False
+        nueva = self.del_panel.with_name("llave_api.nueva")
+        nueva.unlink(missing_ok=True)
+        with open(os.open(str(nueva), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(llave + "\n")
+        os.replace(str(nueva), str(self.del_panel))
+        return True
 
     def _leer(self):
         try:
@@ -88,11 +105,11 @@ class Creditos:
         """Lo que se informa al panel, o None si este equipo no los tiene permitidos."""
         if not topes:
             return None
-        r = {"listo": False, "motivo": None, "hoy": None, "total": None}
+        r = {"listo": False, "motivo": None, "hoy": None, "total": None, "llave": None}
         try:
             d = self._leer()
             r["hoy"], r["total"] = (round(x, 2) for x in self._sumas(d))
-            leer_llave(self.archivo_llave)
+            r["llave"] = self.llave()[-4:]
             # Se exige que quepa una tarea completa: con menos se cortaría a la mitad.
             r["motivo"] = self._falta(d, topes, topes["usd_tarea"])
         except ErrorConfiguracion as e:

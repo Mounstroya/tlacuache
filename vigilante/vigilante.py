@@ -34,7 +34,7 @@ import relevos
 import repos
 from cliente import Buzon, Cliente, ErrorServidor, Latido, guardar_json
 from configuracion import ErrorConfiguracion
-from creditos import Creditos, leer_llave
+from creditos import Creditos
 from uso import Medidor, motivo_de_tope
 
 ACTIVAS = ("aprobada", "corriendo")
@@ -189,7 +189,8 @@ class Vigilante:
         if self.ruta_estado.exists():
             self.estado.update(json.loads(self.ruta_estado.read_text(encoding="utf-8")))
         self.buzon = Buzon(cliente, str(self.propio), self.registrar)
-        self.latido = Latido(cliente, self.armar_latido, self.buzon, self.registrar, tiempos.latido)
+        self.latido = Latido(cliente, self.armar_latido, self.buzon, self.registrar, tiempos.latido,
+                             self.recibir_llave)
         self.relevos = relevos.Relevos(cfg, cliente, self.registrar, self.latido, self.salir, self.propio)
         self.revision = faltantes.Revision(cfg, cliente, self.registrar, self.salir, tiempos.faltantes)
         self._ultimo_aviso = None
@@ -223,6 +224,12 @@ class Vigilante:
         return configuracion.combinar_topes(configuracion.topes_de_ahora(
             configuracion.cargar_topes(self.cfg["archivo_topes"]), self.latido.a_fondo()),
                                             corrida.get("config") if corrida else None)
+
+    def recibir_llave(self, llave):
+        """La llave de la API que la persona puso en el panel. Se guarda solo si los topes de este equipo permiten créditos."""
+        if configuracion.cargar_topes(self.cfg["archivo_topes"]).get("creditos"):
+            self.registrar("Llave de la API recibida del panel" if self.creditos.guardar_llave(llave)
+                           else "El panel mandó una llave de la API con formato desconocido")
 
     def uso(self, topes=None):
         maximo = topes["lectura_max_segundos"] if topes else 300
@@ -589,7 +596,7 @@ class Vigilante:
         r = motivo_de_tope(*self.uso(topes), topes=topes)
         if not r or r[0] != "tope" or not self.puede_pagar(topes):
             return self._trabajar_con(t, ficha, privada, None)
-        t["llave"] = leer_llave(self.cfg["archivo_llave_api"])
+        t["llave"] = self.creditos.llave()
         usd = self.creditos.apartar(t["id"], topes["creditos"])
         if usd is None:
             return {"tipo": "pausa", "error": "Se llegó al tope de créditos de la API"}
@@ -885,9 +892,10 @@ def revisar(cfg):
         linea(True, "token del vigilante legible")
     except ErrorConfiguracion as e:
         linea(False, str(e))
-    if cfg["archivo_llave_api"]:
+    creditos = Creditos(cfg)
+    if cfg["archivo_llave_api"] or creditos.del_panel.exists():
         try:
-            leer_llave(cfg["archivo_llave_api"])
+            creditos.llave()
             linea(True, "llave de la API legible y solo para este usuario")
         except ErrorConfiguracion as e:
             linea(False, str(e))
@@ -908,7 +916,7 @@ def revisar(cfg):
         ocultos = ["/home/" + n for n in (os.listdir("/home") if os.access("/home", os.R_OK) else [])]
         ocultos += ["/root", "/var/run/docker.sock", "/run/docker.sock", cfg["archivo_token"], cfg["archivo_topes"],
                     str(datos / "estado.json")] + [r["ruta"] for r in cfg["repos"].values()]
-        ocultos += [cfg["archivo_llave_api"]] if cfg["archivo_llave_api"] else []
+        ocultos += [str(creditos.del_panel)] + ([cfg["archivo_llave_api"]] if cfg["archivo_llave_api"] else [])
         guion = 'for r in "$@"; do if [ -e "$r" ]; then echo "VISIBLE $r"; fi; done; touch dentro && echo ESCRIBE; ' \
                 'touch /usr/x 2>/dev/null && echo ESCRIBE_USR; grep -q "NoNewPrivs:.1" /proc/self/status && echo SIN_SUDO; ' \
                 'if [ "$(grep -c : /proc/net/dev)" = 1 ]; then echo SIN_RED; fi'

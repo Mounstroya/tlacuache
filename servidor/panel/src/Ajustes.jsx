@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import Avisos from './Avisos.jsx'
 import Computadoras from './Computadoras.jsx'
+import { AjustesCreditos } from './Creditos.jsx'
 import { ElegirTema } from './Tema.jsx'
 import { Aviso, Bloque, Cabeza, Cara, Cargando, Confirmar, Error_, Interruptor, avisar, useAccion } from './util.jsx'
 
@@ -21,7 +22,7 @@ export const Diferencias = ({ cambios }) => (
   <dl className="diferencias">{cambios.map((c) => <div key={c.campo}><dt>{nombresDeCampos()[c.campo] || c.campo}</dt><dd><del>{mostrar(c.antes)}</del> <ins>{mostrar(c.despues)}</ins></dd></div>)}</dl>
 )
 
-const partesDeAjustes = () => [['avisos', 'Avisos'], ['limites', 'Límites'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['computadoras', 'Computadoras'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
+const partesDeAjustes = () => [['avisos', 'Avisos'], ['limites', 'Límites'], ['creditos', 'Créditos de la API'], ['modo', 'Modo de trabajo'], ['programacion', 'Programación'], ['repos', 'Repos'], ['computadoras', 'Computadoras'], ['agentes', 'Agentes'], ['apariencia', 'Apariencia'], ['cuenta', 'Cuenta']]
 
 export default function Ajustes({ r, parte, recargar, onSalir }) {
   const [cat, setCat] = useState(null)
@@ -50,6 +51,7 @@ export default function Ajustes({ r, parte, recargar, onSalir }) {
   const contenido = {
     avisos: ['Avisos en tu celular', <Avisos />],
     limites: ['Límites', <Limites key={JSON.stringify(cat.limites)} limites={cat.limites} topes={r.topes} guardar={guardar} />],
+    creditos: ['Créditos de la API', <AjustesCreditos r={r} recargar={recargar} />],
     modo: ['Modo de trabajo', <Modo modo={cat.modo} r={r} guardar={guardar} onListo={refrescar} />],
     programacion: ['Programación', <><Repeticiones /><Horario key={JSON.stringify(cat.horario)} h={cat.horario} guardar={guardar} /></>],
     repos: ['Repos permitidos', <Repos key={cat.repos.length} repos={cat.repos} guardar={guardar} />],

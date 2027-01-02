@@ -8,6 +8,7 @@ import { Tareas } from './Corridas.jsx'
 import { Diferencias } from './Ajustes.jsx'
 import { Tarjeta } from './Bandeja.jsx'
 import Pedir from './Pedir.jsx'
+import { Creditos } from './Creditos.jsx'
 
 const origenes = () => ({ admin: 'propuesta por Claude', repeticion: 'la que se repite cada semana' })
 const tiposDeCambio = () => ({ limites: 'límites', espacio: 'espacio', repo: 'repo permitido' })
@@ -46,7 +47,7 @@ export default function Inicio({ r, recargar }) {
           <Pedir recargar={recargar} automatico={automatico} />
           <Uso r={r} />
           {(r.a_fondo_permitido || r.a_fondo) && <AFondo r={r} recargar={recargar} />}
-          {r.creditos?.equipos.length > 0 && <Creditos r={r} recargar={recargar} />}
+          {r.creditos?.equipos.length > 0 && <Bloque titulo="Créditos de la API" icono="uso" lado={<a className="enlace" href="#/ajustes/creditos">Llave y topes<Icono n="adelante" t={16} /></a>}><Creditos r={r} recargar={recargar} /></Bloque>}
           {r.bandeja.total > 0 && <Bloque className="en-resultados" titulo="Resultados por ver" icono="bandeja" lado={<a className="enlace" href="#/bandeja">{r.bandeja.total > 3 ? `Ver las ${r.bandeja.total}` : 'Ver bandeja'}<Icono n="adelante" t={16} /></a>}>
             <ul className="hallazgos">{r.bandeja.lista.slice(0, 3).map((h) => <Tarjeta key={h.id} h={h} r={r} alCambiar={recargar} />)}</ul>
           </Bloque>}
@@ -132,32 +133,6 @@ function AFondo({ r, recargar }) {
   )
 }
 
-const dolares = (v) => `$${(v ?? 0).toFixed(2)}`
-
-/** Una segunda fuente, de pago: solo cuando el plan llega a su tope y dentro de los topes en dólares de cada equipo. */
-function Creditos({ r, recargar }) {
-  const [abierto, setAbierto] = useState(false)
-  const { ocupado, error, correr } = useAccion()
-  const { encendidos, equipos } = r.creditos
-  return (
-    <Bloque titulo="Créditos de la API" icono="uso" lado={encendidos && <span className="etiqueta verde">Encendidos</span>}>
-      <p>{encendidos ? 'Cuando tu plan llega a su tope, los agentes siguen con tus créditos de Anthropic.'
-        : 'Apagados. Si los enciendes, cuando tu plan llegue a su tope los agentes siguen con tus créditos de Anthropic.'}</p>
-      <ul className="renglones">{equipos.map((e) => <li key={e.id} className="renglon"><div className="cuerpo">
-        <p className="titulo">{e.nombre}</p>
-        <p className="tenue">Hoy {dolares(e.hoy)} de {dolares(e.topes.usd_dia)}. En total {dolares(e.total)} de {dolares(e.topes.usd_total)}. Hasta {dolares(e.topes.usd_tarea)} por tarea.</p>
-        {!e.listo && <p className="error">{e.motivo || 'Falta que este equipo informe cómo van.'}</p>}</div></li>)}</ul>
-      <Error_ texto={error} />
-      <div className="fila suelta botones">{encendidos
-        ? <button disabled={ocupado} onClick={() => correr(async () => { await api('POST', '/creditos', { encender: false }); avisar('Créditos apagados'); await recargar() })}>Dejar de usarlos</button>
-        : <button disabled={r.paro.activo} onClick={() => setAbierto(true)}>Usar mis créditos</button>}</div>
-      {abierto && <Confirmar titulo="Usar créditos de la API" boton="Encender" onCerrar={() => setAbierto(false)}
-        onConfirmar={async (clave) => { await api('POST', '/creditos', { encender: true, clave }); avisar('Créditos encendidos'); await recargar() }}>
-        <p>Esto gasta dinero de tu cuenta de la API. Primero se usa tu plan; los créditos entran solo cuando llega a su tope.</p>
-        <p>Los topes en dólares están en el archivo de cada equipo y desde aquí no se pueden subir. Puedes apagarlos cuando quieras.</p></Confirmar>}
-    </Bloque>
-  )
-}
 
 function Medidor({ nombre, v, tope, nota, ahora }) {
   const usado = v?.usado
