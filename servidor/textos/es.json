@@ -169,6 +169,7 @@
 
   "servidor.a_fondo_no": "El archivo de topes del equipo no lo permite: agrega «a_fondo».",
   "servidor.creditos_no": "El archivo de topes del equipo no lo permite: agrega «creditos».",
+  "servidor.llave_formato": "Esa no parece una llave de la API: empieza con sk-ant- y no lleva espacios.",
   "servidor.activo": "«activo» debe ser verdadero o falso.",
   "servidor.agente_apagado": "El agente «{agente}» no existe o está apagado.",
   "servidor.agente_apagado_ajustes": "El agente «{agente}» está apagado o no existe. Enciéndelo en Ajustes.",
@@ -409,7 +410,7 @@
   "servidor.vigilante.apagandose": "El vigilante se está cerrando",
   "servidor.vigilante.api_key": "Claude no usa la suscripción (apiKeySource: {dato})",
   "servidor.vigilante.creditos_apagados": "Se apagaron los créditos de la API",
-  "servidor.vigilante.creditos_archivo": "Falta «archivo_llave_api» en la configuración",
+  "servidor.vigilante.creditos_archivo": "Falta la llave de la API: pégala en Ajustes, en «Créditos de la API»",
   "servidor.vigilante.creditos_cuenta": "No se pudo leer la cuenta de créditos gastados",
   "servidor.vigilante.creditos_dia": "Se llegó al tope de créditos de la API de hoy",
   "servidor.vigilante.creditos_formato": "La llave de la API no tiene el formato esperado",

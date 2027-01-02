@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, BeforeValidator, Field
 
-from . import negocio as n, relevos
+from . import llaves, negocio as n, relevos
 from .db import ahora, ajuste
 from .seguridad import bearer
 
@@ -50,11 +50,12 @@ class TopesCreditos(BaseModel):
 
 
 class Creditos(BaseModel):
-    """Cómo van los créditos de la API en ese equipo. La llave no se manda nunca."""
+    """Cómo van los créditos de la API en ese equipo. De la llave solo llegan sus últimos 4 caracteres."""
     listo: bool = False
     motivo: str | None = Field(None, max_length=300)
     hoy: float | None = Field(None, ge=0)
     total: float | None = Field(None, ge=0)
+    llave: str | None = Field(None, max_length=4)
 
 
 class Topes(BaseModel):
@@ -123,7 +124,12 @@ class Evento(BaseModel):
 def latido(datos: Latido, request: Request):
     s = request.app.state
     with relevos.como(request.state.equipo), s.base.escribir() as con:
-        return n.recibir_latido(con, s.cfg, datos.model_dump())
+        r = n.recibir_latido(con, s.cfg, datos.model_dump())
+    if datos.carril == 0 and datos.creditos:
+        llave = llaves.por_entregar(s, request.state.equipo, datos.creditos.llave)
+        if llave:
+            r["llave_api"] = llave
+    return r
 
 
 @rutas.post("/tareas/siguiente")

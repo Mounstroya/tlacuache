@@ -87,7 +87,7 @@ def crear_app(cfg: Config | None = None):
                 await tarea
 
     app = FastAPI(title="Tlacuache", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.cfg, app.state.base = cfg, base
+    app.state.cfg, app.state.base, app.state.llaves = cfg, base, {}
 
     @app.exception_handler(ErrorNegocio)
     async def negocio(p: Request, e: ErrorNegocio):

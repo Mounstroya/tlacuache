@@ -132,18 +132,15 @@ Opcional y **apagado de inicio, porque gasta dinero**. Si tienes créditos en la
    ```json
    "creditos": {"usd_tarea": 1, "usd_dia": 5, "usd_total": 50}
    ```
-2. Una llave de la API, en un archivo que solo lea el vigilante. Pégala cuando la pida; no se ve al escribirla:
-   ```sh
-   sudo install -o root -g agentes -m 0640 /dev/null /etc/agentes/llave_api
-   sudo sh -c 'stty -echo; head -n 1 > /etc/agentes/llave_api; stty echo'
-   ```
-   En `/etc/agentes/config.local.json` agrega `"archivo_llave_api": "/etc/agentes/llave_api"` y reinicia con `sudo systemctl restart agentes-vigilante`.
-3. El botón **Usar mis créditos**, en Inicio. Pide tu contraseña.
+2. Una llave de la API. Pégala en el panel, en **Ajustes → Créditos de la API**; pide tu contraseña. Se guarda solo en esa computadora.
+3. El botón **Usar mis créditos**, en Inicio, Uso o Ajustes. Pide tu contraseña.
+
+Si prefieres no pegarla en el panel, guárdala en un archivo que solo lea el vigilante y pon su ruta en `archivo_llave_api`, en `/etc/agentes/config.local.json`. La que pegues en el panel va primero.
 
 - Antes de cada tarea se aparta su tope completo y al terminar se anota lo que costó. Si no se sabe, cuenta el tope. Si no cabe una tarea completa en el día o en el total, no empieza.
 - Claude Code revisa el tope entre una respuesta y otra: una tarea puede pasarse un poco. Pon también un límite de gasto en la consola.
 - Los topes son de cada computadora: con dos, puede gastarse el doble.
-- La llave no va al panel, a los registros ni a los comandos del agente. Una lectura dudosa del plan, el STOP y los demás topes detienen igual.
+- El panel solo pasa la llave a su computadora: la tiene en memoria unos segundos, no la guarda y después muestra únicamente sus últimos 4 caracteres. No va a los registros ni a los comandos del agente. Usa el panel por tu VPN o con HTTPS. Una lectura dudosa del plan, el STOP y los demás topes detienen igual.
 
 ## Modo Automático
 Con él, las corridas que se proponen empiezan solas, con tus mismos topes. Se enciende en Ajustes con tu contraseña, también requiere `automatico_permitido` y se apaga con un toque. Aflojar un límite, los permisos que pida un agente y encender un espacio se siguen preguntando.

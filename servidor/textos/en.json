@@ -169,6 +169,7 @@
 
   "servidor.a_fondo_no": "The limits file on that computer doesn't allow it: add “a_fondo”.",
   "servidor.creditos_no": "The limits file on that computer doesn't allow it: add “creditos”.",
+  "servidor.llave_formato": "That doesn't look like an API key: it starts with sk-ant- and has no spaces.",
   "servidor.activo": "“activo” must be true or false.",
   "servidor.agente_apagado": "The agent “{agente}” doesn't exist or is off.",
   "servidor.agente_apagado_ajustes": "The agent “{agente}” is off or doesn't exist. Turn it on in Settings.",
@@ -409,7 +410,7 @@
   "servidor.vigilante.apagandose": "The watcher is shutting down",
   "servidor.vigilante.api_key": "Claude is not using the subscription (apiKeySource: {dato})",
   "servidor.vigilante.creditos_apagados": "API credits were turned off",
-  "servidor.vigilante.creditos_archivo": "“archivo_llave_api” is missing from the configuration",
+  "servidor.vigilante.creditos_archivo": "The API key is missing: paste it in Ajustes, under “Créditos de la API”",
   "servidor.vigilante.creditos_cuenta": "The record of spent credits could not be read",
   "servidor.vigilante.creditos_dia": "Today's API credit limit was reached",
   "servidor.vigilante.creditos_formato": "The API key doesn't have the expected format",

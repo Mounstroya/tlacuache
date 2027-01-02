@@ -137,18 +137,15 @@ Optional and **off by default, because it spends money**. If you have credits in
    "creditos": {"usd_tarea": 1, "usd_dia": 5, "usd_total": 50}
    ```
    They are the limits per task, per day and in total.
-2. An API key, in a file only the watcher can read. Paste it when asked; it is not shown as you type:
-   ```sh
-   sudo install -o root -g agentes -m 0640 /dev/null /etc/agentes/llave_api
-   sudo sh -c 'stty -echo; head -n 1 > /etc/agentes/llave_api; stty echo'
-   ```
-   In `/etc/agentes/config.local.json` add `"archivo_llave_api": "/etc/agentes/llave_api"` and restart with `sudo systemctl restart agentes-vigilante`.
-3. The **Usar mis créditos** button, on the home screen. It asks for your password.
+2. An API key. Paste it in the panel, under **Ajustes → Créditos de la API**; it asks for your password. It is stored only on that computer.
+3. The **Usar mis créditos** button, on the home screen, in Uso or in Ajustes. It asks for your password.
+
+If you would rather not paste it in the panel, save it in a file only the watcher can read and put its path in `archivo_llave_api`, in `/etc/agentes/config.local.json`. A key pasted in the panel goes first.
 
 - Each task sets aside its full limit before it starts, and its real cost is recorded when it ends. If the cost is unknown, the full limit counts. If a full task does not fit in the day or the total, it does not start.
 - Claude Code checks the limit between responses, so a task can go slightly over. Set a spending limit in the console too.
 - Limits are per computer: with two, twice as much can be spent.
-- The key does not go to the panel, the logs or the agent's commands. A doubtful plan reading, STOP and the other limits still stop everything.
+- The panel only hands the key to its computer: it holds it in memory for a few seconds, never stores it, and then shows only its last 4 characters. It does not go to the logs or the agent's commands. Use the panel over your VPN or HTTPS. A doubtful plan reading, STOP and the other limits still stop everything.
 
 ## Automatic mode
 With it, proposed runs start on their own, within the same limits. You turn it on in Ajustes (Settings) with your password; it also requires `automatico_permitido`, and it turns off with one tap. Loosening a limit, permissions an agent asks for and turning on a space still need your answer.

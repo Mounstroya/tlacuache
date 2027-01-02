@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import acciones, avisos, cambios, espacios, hallazgos, negocio as n, relevos, reporte, seguridad as seg, textos
+from . import acciones, avisos, cambios, espacios, hallazgos, llaves, negocio as n, relevos, reporte, seguridad as seg, textos
 
 COOKIE = "sesion_agentes"
 
@@ -333,6 +333,24 @@ def poner_creditos(datos: Creditos, request: Request):
     with s.base.escribir() as con:
         n.poner_creditos(con, datos.encender)
         return n.resumen(con, s.cfg)
+
+
+class Llave(Clave):
+    equipo: int
+    llave: str = Field(max_length=1000)
+
+
+@rutas.post("/creditos/llave")
+def poner_llave(datos: Llave, request: Request):
+    """La llave solo pasa por aquí: espera en memoria a que su equipo la recoja."""
+    confirmar_clave(request, datos.clave)
+    s, llave = request.app.state, datos.llave.strip()
+    if not llaves.LLAVE.match(llave):
+        raise n.ErrorNegocio("Esa no parece una llave de la API: empieza con sk-ant- y no lleva espacios.")
+    with s.base.escribir() as con:
+        n.anotar_llave(con, datos.equipo)
+    llaves.dejar(s, datos.equipo, llave)
+    return {"ok": True}
 
 
 class Equipo(Clave):
